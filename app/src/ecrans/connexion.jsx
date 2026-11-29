@@ -4,6 +4,22 @@ import logo from '../composants/logo.png';
 export function Connexion({ donnees, erreur }) {
   const [msg, setMsg] = useState('');
   const google = () => donnees.connexionGoogle().catch((e) => setMsg(e.message));
+  const [email, setEmail] = useState('');
+  const [envoye, setEnvoye] = useState('');
+  const [envoi, setEnvoi] = useState(false);
+  const demanderLien = async (e) => {
+    e.preventDefault();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return setMsg('Écrivez votre adresse e-mail.');
+    setMsg('');
+    setEnvoi(true);
+    try {
+      await donnees.demanderLienAdmin(email.trim());
+      setEnvoye(email.trim());
+    } catch (er) {
+      setMsg(er.message);
+    }
+    setEnvoi(false);
+  };
 
   return (
     <div class="connexion">
@@ -39,11 +55,30 @@ export function Connexion({ donnees, erreur }) {
         </section>
       )}
 
-      {donnees.mode !== 'demo' && (
-        <button type="button" class="bouton secondaire" onClick={google}>
-          Connexion administrateur (Google)
-        </button>
-      )}
+      <section class="carte connexion-admin">
+        <h2>Administrateurs</h2>
+        {donnees.mode !== 'demo' && (
+          <button type="button" class="bouton secondaire" onClick={google}>
+            Se connecter avec Google
+          </button>
+        )}
+        {envoye ? (
+          <p class="info">
+            Si {envoye} est une adresse d’administrateur, un lien de connexion vient de partir. Ouvrez-le sur ce téléphone, dans les 20 minutes.
+          </p>
+        ) : (
+          <form class="formulaire lien-admin" onSubmit={demanderLien} noValidate>
+            <label>
+              {donnees.mode !== 'demo' ? 'Ou recevoir un lien par e-mail' : 'Recevoir un lien de connexion par e-mail'}
+              <input type="email" value={email} onInput={(e) => setEmail(e.currentTarget.value)} placeholder="Votre adresse e-mail" autocomplete="email" />
+            </label>
+            <button class="bouton secondaire" disabled={envoi}>
+              {envoi ? 'Envoi…' : 'Recevoir le lien'}
+            </button>
+          </form>
+        )}
+        <p class="discret">Le lien ne sert qu’une fois. Si vous êtes aussi inscrit, vous retrouvez vos deux espaces, pèlerin et admin.</p>
+      </section>
     </div>
   );
 }

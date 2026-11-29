@@ -780,3 +780,40 @@ test('admin aussi inscrit : Google ouvre la session de sa fiche, avec ses droits
   const s3 = charger({ base: sansAdmin, sessions: { ...sessions, [idToken]: { localId: 'pel1' } } });
   assert.match(s3.appeler({ action: 'notifier', idToken, cible: 'tous', titre: 'x', texte: 'y' }).erreur, /administrateurs/);
 });
+
+test('connexion admin par e-mail : lien du secrétariat, une seule fois, fiche de pèlerin retrouvée', () => {
+  const base = { ...EQUIPE, 'admins/sarah@exemple.fr': { nom: 'Sarah' }, 'admins/abbe@exemple.fr': { nom: 'Abbé' }, 'membres/pel1': { ...EQUIPE['membres/pel1'], email: 'Sarah@Exemple.fr' } };
+  const s = charger({ base });
+  // Adresse inconnue : même réponse, aucun e-mail.
+  assert.deepEqual(s.appeler({ action: 'lienAdmin', email: 'inconnu@exemple.fr' }), { ok: true });
+  assert.equal(s.emails.length, 0);
+  assert.ok(s.appeler({ action: 'lienAdmin', email: 'pas une adresse' }).erreur);
+
+  assert.deepEqual(s.appeler({ action: 'lienAdmin', email: ' Sarah@exemple.fr ' }), { ok: true });
+  assert.equal(s.emails.length, 1);
+  const [a, sujet, texte, options] = s.emails[0];
+  assert.equal(a, 'sarah@exemple.fr');
+  assert.match(sujet, /lien de connexion/);
+  assert.equal(options.from, 'secretariat@himmelsweg.fr');
+  const cle = /#admin=([A-Za-z0-9_-]+)/.exec(texte)[1];
+  // Pas un deuxième lien dans la minute.
+  s.appeler({ action: 'lienAdmin', email: 'sarah@exemple.fr' });
+  assert.equal(s.emails.length, 1);
+
+  const ok = s.appeler({ action: 'connexionLienAdmin', cle });
+  const contenu = JSON.parse(Buffer.from(ok.jeton.split('.')[1], 'base64url'));
+  assert.equal(contenu.uid, 'pel1');
+  assert.deepEqual(contenu.claims, { adminEmail: 'sarah@exemple.fr' });
+  // Le lien ne sert qu'une fois.
+  assert.match(s.appeler({ action: 'connexionLienAdmin', cle }).erreur, /expiré ou a déjà servi/);
+
+  // Admin sans fiche : identifiant à part, toujours le même.
+  s.appeler({ action: 'lienAdmin', email: 'abbe@exemple.fr' });
+  const cle2 = /#admin=([A-Za-z0-9_-]+)/.exec(s.emails[1][2])[1];
+  const uid = JSON.parse(Buffer.from(s.appeler({ action: 'connexionLienAdmin', cle: cle2 }).jeton.split('.')[1], 'base64url')).uid;
+  assert.match(uid, /^admin-/);
+
+  // Lien expiré : refusé.
+  s.ecrire('liensAdmin/CleExpiree_1234567890', { email: 'abbe@exemple.fr', expire: new Date(Date.now() - 1000).toISOString() });
+  assert.match(s.appeler({ action: 'connexionLienAdmin', cle: 'CleExpiree_1234567890' }).erreur, /expiré/);
+});

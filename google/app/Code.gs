@@ -68,6 +68,8 @@ function doPost(e) {
   try {
     if (demande.action === 'connexion') return json_(connexion_(demande));
     if (demande.action === 'connexionAdmin') return json_(connexionAdmin_(demande));
+    if (demande.action === 'lienAdmin') return json_(lienAdmin_(demande));
+    if (demande.action === 'connexionLienAdmin') return json_(connexionLienAdmin_(demande));
     if (demande.action === 'inscription') return json_(inscrire_(demande));
     if (demande.action === 'payer') return json_(payer_(demande.ref));
     if (demande.action === 'verifier') return json_(verifier_(demande.ref));
@@ -111,6 +113,59 @@ function connexionAdmin_(d) {
   const m = lireDocument_('membres/' + d.membreId);
   if (!m || String(m.email || '').trim().toLowerCase() !== appelant.email) throw refus_('Aucune fiche de pèlerin à cette adresse.');
   return { jeton: jetonDeConnexion_(d.membreId, { adminEmail: appelant.email }) };
+}
+
+/**
+ * Connexion admin sans Google : l'admin tape son adresse, reçoit (du secrétariat) un lien valable
+ * une seule fois et 20 minutes. La réponse est la même que l'adresse soit admin ou non.
+ */
+const LIEN_ADMIN_MINUTES = 20;
+function lienAdmin_(d) {
+  const email = String(d.email || '').trim().toLowerCase();
+  const reponse = { ok: true };
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 120) throw refus_('Adresse e-mail invalide.');
+  const cache = CacheService.getScriptCache();
+  const cleCache = 'lien_admin_' + email;
+  if (cache.get(cleCache)) return reponse; // un lien par minute au plus
+  cache.put(cleCache, '1', 60);
+  if (!lireDocument_('admins/' + encodeURIComponent(email))) return reponse;
+  const cle = nouvelleCle_();
+  enregistrer_([ecriture_('liensAdmin/' + cle, { email, expire: new Date(Date.now() + LIEN_ADMIN_MINUTES * 60000) }, { existe: false })]);
+  const lien = `${ADRESSE_APP}/#admin=${cle}`;
+  const texte = [
+    'Bonjour,',
+    '',
+    'Voici votre lien de connexion à l’application du pèlerinage Himmelsweg, comme administrateur :',
+    lien,
+    '',
+    `Il est valable ${LIEN_ADMIN_MINUTES} minutes et ne sert qu’une fois. Si vous êtes aussi inscrit au pèlerinage, vous retrouverez vos deux espaces, pèlerin et admin.`,
+    'Vous n’avez rien demandé ? Ignorez simplement ce message.',
+    '',
+    'Le secrétariat du pèlerinage Himmelsweg',
+  ].join('\n');
+  envoyer_(email, 'Votre lien de connexion à l’application Himmelsweg', texte, lien, 'Me connecter');
+  return reponse;
+}
+
+function connexionLienAdmin_(d) {
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(d.cle || '')) throw refus_('Demande invalide.');
+  const lien = lireDocument_('liensAdmin/' + d.cle);
+  const perime = 'Ce lien a expiré ou a déjà servi. Demandez-en un nouveau sur l’écran de connexion.';
+  if (!lien || !lien.email) throw refus_(perime);
+  enregistrer_([{ delete: nomDocument_('liensAdmin/' + d.cle) }]); // une seule fois
+  if (!(new Date(lien.expire).getTime() > Date.now())) throw refus_(perime); // date illisible : périmé aussi
+  const email = String(lien.email).toLowerCase();
+  if (!lireDocument_('admins/' + encodeURIComponent(email))) throw refus_('Cette adresse n’est plus administratrice.');
+  // Aussi inscrit : on ouvre sa fiche de pèlerin, avec ses droits d'admin attachés.
+  const fiches = listerCollection_('membres').filter((m) => String(m.email || '').trim().toLowerCase() === email);
+  const fiche = fiches.filter((m) => m.statut !== 'en_attente')[0] || fiches[0];
+  const uid = fiche ? fiche.id : 'admin-' + nouvelleCleDe_(email);
+  return { jeton: jetonDeConnexion_(uid, { adminEmail: email }) };
+}
+
+/** Identifiant stable pour un admin sans fiche de pèlerin. */
+function nouvelleCleDe_(texte) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'admin:' + texte)).replace(/=+$/, '').slice(0, 24);
 }
 
 /* ------------------------------------------------------------------ */

@@ -76,7 +76,8 @@ Le script Google (à venir) récupérera les inscrits HelloAsso, enverra les lie
 
 ## Espace pèlerin et espace admin
 
-Un admin se connecte avec Google. S'il est aussi inscrit (fiche de pèlerin à la même adresse e-mail), le script Google
+Un admin se connecte avec Google, ou avec un lien reçu par e-mail (« Recevoir un lien », envoyé par le secrétariat,
+valable 20 minutes et une seule fois : actions `lienAdmin` et `connexionLienAdmin` du script). S'il est aussi inscrit (fiche de pèlerin à la même adresse e-mail), le script Google
 ouvre la session de sa fiche avec ses droits d'admin attachés (`connexionAdmin`, jeton portant `adminEmail`, revérifié
 dans `admins` à chaque lecture). Un bouton **Pèlerin / Admin** en haut de l'app fait passer d'un espace à l'autre ;
 l'app rouvre le dernier espace utilisé. L'espace admin a ses onglets : Tableau, Pèlerins, Messages, Site, Réglages.

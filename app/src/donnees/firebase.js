@@ -107,6 +107,12 @@ export function creerFirebase(config, urlScript, cleVapid) {
     } catch {
       adminEmail = '';
     }
+    // Admin entré par le lien reçu par e-mail, sans fiche de pèlerin : espace admin seul.
+    if (adminEmail && user.uid.startsWith('admin-')) {
+      installerQuestionnaire().catch(() => {});
+      const nom = (await getDoc(doc(db, 'admins', adminEmail)).catch(() => null))?.data()?.nom;
+      return publier({ id: user.uid, prenom: nom || adminEmail, nom: '', email: adminEmail, estAdmin: true, roles: [] });
+    }
     stopMembre = onSnapshot(
       doc(db, 'membres', user.uid),
       (d) =>
@@ -188,6 +194,12 @@ export function creerFirebase(config, urlScript, cleVapid) {
     },
     async connexionLien(cle) {
       const { jeton } = await script('connexion', { cle });
+      await signInWithCustomToken(auth, jeton);
+    },
+    // Admin sans Google : lien de connexion à usage unique, envoyé par le secrétariat.
+    demanderLienAdmin: (email) => script('lienAdmin', { email }),
+    async connexionLienAdmin(cle) {
+      const { jeton } = await script('connexionLienAdmin', { cle });
       await signInWithCustomToken(auth, jeton);
     },
     async deconnexion() {

@@ -573,3 +573,4 @@ label.formulaire textarea { display: block; width: 100%; margin-top: .25rem; pad
   .entete:has(.bouton-espace) .marque img { width: 34px; height: 34px; }
   .bouton-espace span { padding: .2rem .5rem; font-size: .8rem; }
 }
+.connexion-admin .lien-admin { margin-top: 1rem; }
