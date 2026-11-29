@@ -5,6 +5,8 @@ import { ChampQuestion } from '../composants/champs.jsx';
 import { ActiverNotifications, ReglageAlerte } from './equipe.jsx';
 import { CarteInviter, ReglageInvitation, ReglageSoutien, Soutien } from './soutien.jsx';
 import { LIENS, droits, nomRole } from '../donnees/modele.js';
+import { RESPONSABLES, titreDe } from '../donnees/responsables.js';
+import { useResponsables } from './contenus.jsx';
 import { enTexte, erreursPersonne, estVisible, questionsTriees, reponsesDe, versFiche } from '../donnees/questionnaire.js';
 
 // Réponses que le pèlerin ne change pas lui-même (identité, documents signés).
@@ -18,6 +20,9 @@ export function Moi({ donnees, session }) {
   const chapitres = useAbonnement((cb) => donnees.ecouterChapitres(cb), [donnees], []);
   const questions = useAbonnement((cb) => donnees.ecouterQuestions(cb), [donnees], []);
   const d = droits(session);
+  const resp = useResponsables(donnees);
+  // Titre de la présidente ou de l'aumônier, connectés avec Google (admin) ou par leur lien de pèlerin.
+  const titre = titreDe(resp, session.email) ?? Object.keys(RESPONSABLES).find((k) => resp[k]?.membreId && resp[k].membreId === session.id);
   const reponses = reponsesDe(session, prive);
   const visibles = questionsTriees(questions).filter((q) => q.type !== 'info' && q.type !== 'signature' && estVisible(q, session.groupe, reponses));
   const roles = (session.roles ?? []).filter((r) => r !== 'pelerin');
@@ -26,7 +31,8 @@ export function Moi({ donnees, session }) {
     <>
       <h1>{`${session.prenom ?? ''} ${session.nom ?? ''}`.trim()}</h1>
       <p class="discret">
-        {d.admin ? 'Administrateur' : roles.length ? roles.map(nomRole).join(', ') : session.groupe === 'F' ? 'Pèlerine' : 'Pèlerin'}
+        {titre && `${RESPONSABLES[titre].libelle} du pèlerinage · `}
+        {d.admin ? (titre === 'presidente' ? 'Administratrice' : 'Administrateur') : roles.length ? roles.map(nomRole).join(', ') : session.groupe === 'F' ? 'Pèlerine' : 'Pèlerin'}
         {session.chapitre && ` · chapitre ${chapitres.find((c) => c.id === session.chapitre)?.nom ?? ''}`}
       </p>
 
@@ -51,6 +57,12 @@ export function Moi({ donnees, session }) {
           <div class="actions">
             <a class="bouton" href="#/admin/inscriptions">
               Inscriptions et paiements
+            </a>
+            <a class="bouton secondaire" href="#/admin/inviter">
+              Inviter des personnes
+            </a>
+            <a class="bouton secondaire" href="#/admin/responsables">
+              Présidente, aumônier et admins
             </a>
             <a class="bouton secondaire" href="#/admin/organisation">
               Chapitres et équipes

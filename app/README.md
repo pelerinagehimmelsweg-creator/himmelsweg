@@ -65,7 +65,9 @@ construction, tests des règles, puis publication de l'app et des règles. Il fa
 1. Firebase → Paramètres du projet → Comptes de service → « Générer une nouvelle clé privée » (fichier JSON).
 2. GitHub → Settings → Secrets and variables → Actions → New repository secret,
    nom `FIREBASE_SERVICE_ACCOUNT`, valeur = tout le contenu du fichier. Puis supprimer le fichier.
-3. Firestore → collection `admins` : un document par admin, identifiant = adresse Gmail en minuscules.
+3. Firestore → collection `admins` : créer **le premier** admin à la main (identifiant = adresse Gmail en minuscules).
+   Les suivants s'ajoutent dans l'app : **Moi → Inviter des personnes**, ou **Présidente, aumônier et admins**
+   (la présidente et l'aumônier y sont désignés ; une fois désignés, eux seuls peuvent changer ce réglage).
 4. Authentication → Paramètres → Domaines autorisés : ajouter `app.himmelsweg.fr`.
 
 L'app répond alors sur https://himmelsweg-cbd26.web.app, puis sur app.himmelsweg.fr une fois le domaine relié

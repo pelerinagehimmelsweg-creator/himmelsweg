@@ -7,8 +7,9 @@ import { REPERES_EXEMPLE, TRACES_EXEMPLE } from './carte.js';
 import { PARCOURS_DEPART, REPAS_CONFIG_DEPART, compterRegimes, texteAlerte } from './equipes.js';
 import { CONFIG_DEPART, QUESTIONS_DEPART, erreursPersonne, totalPanier, versFiche } from './questionnaire.js';
 import { personnaliser } from './notifications.js';
+import { emailsResponsables, peutChangerResponsables } from './responsables.js';
 
-const CLE = 'himmelsweg-demo-v9';
+const CLE = 'himmelsweg-demo-v10';
 const CLE_SESSION = 'himmelsweg-demo-session';
 
 function lireEtat() {
@@ -63,6 +64,9 @@ function lireEtat() {
     photos: [],
     configBilan: {},
     programmees: [],
+    responsables: {},
+    admins: [{ id: 'secretariat@exemple.fr', nom: 'Secrétariat', par: '', le: '2026-11-26T10:00:00Z' }],
+    invitations: [],
     recommandations: [
       { id: 'r1', de: 'Paul', email: 'paul@exemple.fr', entreprise: 'Boulangerie Muller', mot: 'Vous aimez notre région et ses traditions, je pense que ce projet vous plaira.', date: '2026-11-27T18:12:00Z' },
       { id: 'r2', de: 'Claire', email: 'claire@exemple.fr', entreprise: 'Garage Schmitt', mot: '', date: '2026-11-26T09:40:00Z' },
@@ -94,8 +98,13 @@ export function creerDemo() {
 
   const session = () => {
     if (!sessionId) return null;
-    if (sessionId === 'admin-directrice') {
-      return { id: sessionId, prenom: 'La présidente', nom: '', estAdmin: true, roles: [] };
+    // Deux admins fictifs : la présidente (désignée ou non) et le secrétariat.
+    if (sessionId === 'admin-presidente') {
+      const p = etat.responsables?.presidente;
+      return { id: sessionId, prenom: p?.nom || 'La présidente', nom: '', email: p?.email || 'presidente@exemple.fr', estAdmin: true, roles: [] };
+    }
+    if (sessionId === 'admin-secretariat') {
+      return { id: sessionId, prenom: 'Le secrétariat', nom: '', email: 'secretariat@exemple.fr', estAdmin: true, roles: [] };
     }
     const m = etat.membres.find((x) => x.id === sessionId);
     return m ? { ...m, estAdmin: false } : null;
@@ -179,7 +188,7 @@ export function creerDemo() {
       choisirSession(id);
     },
     async connexionGoogle() {
-      choisirSession('admin-directrice');
+      choisirSession('admin-presidente');
     },
     async deconnexion() {
       choisirSession(null);
@@ -494,6 +503,57 @@ export function creerDemo() {
       exigerAdmin();
       etat.programmees = etat.programmees.filter((p) => p.id !== id);
       sauver();
+    },
+    // Présidente et aumônier, administrateurs et invitations (mêmes règles que la vraie base).
+    ecouterResponsables: (cb) => ecouter(() => (session() ? { ...(etat.responsables ?? {}) } : {}), cb),
+    async designerResponsable(quoi, personne) {
+      exigerAdmin();
+      const avant = etat.responsables ?? {};
+      if (!peutChangerResponsables(avant, session().email)) throw new Error('Seules la présidente et l’aumônier peuvent changer ce réglage.');
+      const apres = { ...avant, [quoi]: personne ?? null };
+      etat.responsables = { ...apres, emails: emailsResponsables(apres), maj: new Date().toISOString() };
+      const ancien = avant[quoi]?.email?.toLowerCase();
+      const nouveau = personne?.email?.toLowerCase();
+      etat.admins = (etat.admins ?? []).map((a) => (a.id === ancien && ancien !== nouveau ? { ...a, responsable: null } : a));
+      if (nouveau) {
+        const a = { id: nouveau, nom: personne.nom ?? '', responsable: quoi, par: session().email, le: new Date().toISOString() };
+        etat.admins = [...etat.admins.filter((x) => x.id !== nouveau), a];
+      }
+      sauver();
+    },
+    ecouterAdmins: (cb) => ecouter(() => (session()?.estAdmin ? [...(etat.admins ?? [])] : []), cb),
+    async ajouterAdmin({ email, nom }) {
+      exigerAdmin();
+      const id = email.trim().toLowerCase();
+      if ((etat.admins ?? []).some((a) => a.id === id)) return false;
+      etat.admins = [...(etat.admins ?? []), { id, nom: nom ?? '', par: session().email, le: new Date().toISOString() }];
+      sauver();
+      return true;
+    },
+    async retirerAdmin(email) {
+      exigerAdmin();
+      const id = email.toLowerCase();
+      if (emailsResponsables(etat.responsables).includes(id)) throw new Error('Changez d’abord la présidente ou l’aumônier.');
+      if (id === session().email) throw new Error('Vous ne pouvez pas vous retirer vous-même.');
+      etat.admins = etat.admins.filter((a) => a.id !== id);
+      sauver();
+    },
+    ecouterInvitations: (cb) => ecouter(() => (session()?.estAdmin ? [...(etat.invitations ?? [])].sort((a, b) => b.le.localeCompare(a.le)) : []), cb),
+    async enregistrerInvitation(inv) {
+      exigerAdmin();
+      const id = `i-${Date.now().toString(36)}`;
+      etat.invitations = [...(etat.invitations ?? []), { ...inv, id, par: session().email, le: new Date().toISOString() }];
+      sauver();
+      return id;
+    },
+    async modifierInvitation(id, champs) {
+      exigerAdmin();
+      etat.invitations = etat.invitations.map((i) => (i.id === id ? { ...i, ...champs } : i));
+      sauver();
+    },
+    async envoyerEmailInvitation() {
+      exigerAdmin();
+      return { envoye: true, demo: true };
     },
     async supprimerMembre(id) {
       exigerAdmin();

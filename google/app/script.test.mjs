@@ -724,3 +724,30 @@ test('notifications à son prénom : chaque pèlerin reçoit la sienne, même r�
   assert.equal(s.envoisFcm[0].data.titre, 'Essai'); // l'admin n'a pas de fiche : pas de prénom
   assert.equal(s.envoisFcm[0].data.texte, 'Merci !');
 });
+
+test('invitation par un admin : e-mail du secrétariat, lien vers l’app seulement, réservé aux admins', () => {
+  const s = charger({ base: EQUIPE, sessions: SESSIONS });
+  const inv = { action: 'inviter', idToken: 'jeton-admin', type: 'pelerin', email: 'Ami@Exemple.fr', prenom: 'Paul', de: 'Sarah du Bourg, présidente du pèlerinage' };
+  assert.match(s.appeler({ ...inv, idToken: 'jeton-pel1', lien: 'https://app.himmelsweg.fr/inscription?invite=i1' }).erreur, /administrateurs/);
+  assert.match(s.appeler({ ...inv, lien: 'https://pirate.example/connexion' }).erreur, /Lien invalide/);
+  assert.match(s.appeler({ ...inv, email: 'pas-une-adresse', lien: 'https://app.himmelsweg.fr/' }).erreur, /e-mail/);
+  assert.equal(s.emails.length, 0);
+
+  // Le lien est ramené sur app.himmelsweg.fr, même depuis l'adresse de secours de Firebase.
+  assert.ok(s.appeler({ ...inv, lien: 'https://himmelsweg-cbd26.web.app/inscription?invite=i1&de=Sarah' }).envoye);
+  const [a, sujet, texte, options] = s.emails[0];
+  assert.equal(a, 'ami@exemple.fr');
+  assert.equal(sujet, 'Sarah du Bourg vous invite au pèlerinage Himmelsweg');
+  assert.match(texte, /Bonjour Paul,/);
+  assert.match(texte, /https:\/\/app\.himmelsweg\.fr\/inscription\?invite=i1&de=Sarah/);
+  assert.match(texte, /Sarah du Bourg, présidente du pèlerinage/);
+  assert.equal(options.from, 'secretariat@himmelsweg.fr');
+  assert.match(options.htmlBody, /Je m’inscris/);
+
+  s.appeler({ ...inv, type: 'equipe', equipe: 'Repas', lien: 'https://app.himmelsweg.fr/#cle=abcdefghijklmnop' });
+  assert.match(s.emails[1][2], /équipe du pèlerinage Himmelsweg \(Repas\)/);
+  assert.match(s.emails[1][2], /#cle=abcdefghijklmnop/);
+  s.appeler({ ...inv, type: 'admin', email: 'nouvel.admin@gmail.com', lien: 'https://app.himmelsweg.fr/' });
+  assert.match(s.emails[2][2], /Se connecter avec Google.*nouvel\.admin@gmail\.com/);
+  assert.ok(!/tu |toi/.test(s.emails.map((e) => e[2]).join(' ')));
+});

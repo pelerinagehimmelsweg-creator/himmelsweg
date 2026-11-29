@@ -16,6 +16,7 @@ import { AdminRecommandations } from './ecrans/recommandations.jsx';
 import { AdminOrganisation } from './ecrans/organisation.jsx';
 import { EnvoiNotification, Equipe, voitEquipe } from './ecrans/equipe.jsx';
 import { Moi, ModifierMesReponses } from './ecrans/moi.jsx';
+import { AdminInviter, AdminResponsables } from './ecrans/responsables.jsx';
 import { BanniereNotification } from './composants/banniere.jsx';
 
 // Écrans chargés seulement à leur ouverture : l'éditeur du site (admins) et la carte.
@@ -105,8 +106,12 @@ export function App({ donnees }) {
         <AdminBilan donnees={donnees} />
       ) : sous === 'recommandations' ? (
         <AdminRecommandations donnees={donnees} />
+      ) : sous === 'inviter' ? (
+        <AdminInviter donnees={donnees} session={session} type={detail} key={detail} />
+      ) : sous === 'responsables' ? (
+        <AdminResponsables donnees={donnees} session={session} />
       ) : sous === 'notification' ? (
-        <EnvoiNotification donnees={donnees} />
+        <EnvoiNotification donnees={donnees} session={session} />
       ) : (
         <AdminInscriptions donnees={donnees} />
       );

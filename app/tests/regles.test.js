@@ -288,3 +288,51 @@ test('notifications programmées : réservées aux admins', async () => {
   await assertFails(setDoc(doc(membre('logi'), 'programmees/p2'), { titre: 'x' }));
   await assertSucceeds(deleteDoc(doc(admin(), 'programmees/p1')));
 });
+
+// ----- Présidente, aumônier, administrateurs et invitations -----
+const sec = () => env.authenticatedContext('sec-uid', { email: 'secretariat@gmail.com', email_verified: true }).firestore();
+const pres = () => env.authenticatedContext('pres-uid', { email: 'sarah@gmail.com', email_verified: true }).firestore();
+const designer = (db, presidente) => {
+  const lot = writeBatch(db);
+  lot.set(doc(db, 'config/responsables'), { presidente, aumonier: null, emails: presidente ? [presidente.email] : [], maj: 'x', par: 'y' });
+  if (presidente) lot.set(doc(db, 'admins', presidente.email), { nom: presidente.nom, responsable: 'presidente', par: 'y', le: 'x' }, { merge: true });
+  return lot.commit();
+};
+
+test('un admin invite un autre admin, personne d’autre ne le peut', async () => {
+  await assertSucceeds(setDoc(doc(admin(), 'admins/secretariat@gmail.com'), { nom: 'Secrétariat', par: 'directrice@gmail.com', le: 'x' }));
+  await assertSucceeds(getDocs(collection(sec(), 'admins')));
+  await assertFails(setDoc(doc(intrus(), 'admins/inconnu@gmail.com'), { nom: 'Moi' }));
+  await assertFails(setDoc(doc(membre('logi'), 'admins/logi@gmail.com'), { nom: 'Moi' }));
+  await assertFails(getDocs(collection(membre('pelA'), 'admins')));
+  // Champs inconnus refusés.
+  await assertFails(setDoc(doc(sec(), 'admins/x@gmail.com'), { nom: 'X', autre: true }));
+});
+
+test('la première présidente est choisie par n’importe quel admin, ensuite elle seule (ou l’aumônier) la change', async () => {
+  await assertSucceeds(designer(sec(), { nom: 'Sarah du Bourg', email: 'sarah@gmail.com', membreId: 'pelA' }));
+  await assertSucceeds(getDoc(doc(membre('pelA'), 'config/responsables')));
+  // La présidente est maintenant administratrice.
+  await assertSucceeds(getDocs(collection(pres(), 'membres')));
+  // Le secrétariat n'est pas responsable : il ne peut plus changer la présidente.
+  await assertFails(designer(sec(), { nom: 'Autre', email: 'secretariat@gmail.com', membreId: 'pelB' }));
+  await assertFails(setDoc(doc(sec(), 'config/responsables'), { emails: [] }));
+  await assertFails(updateDoc(doc(sec(), 'admins/secretariat@gmail.com'), { responsable: 'presidente' }));
+  await assertFails(setDoc(doc(sec(), 'admins/y@gmail.com'), { nom: 'Y', responsable: 'aumonier' }));
+  // La présidente, elle, peut.
+  await assertSucceeds(setDoc(doc(pres(), 'admins/abbe@gmail.com'), { nom: 'Abbé Molin', responsable: 'aumonier', par: 'sarah@gmail.com', le: 'x' }));
+  await assertSucceeds(designer(pres(), { nom: 'Sarah du Bourg', email: 'sarah@gmail.com', membreId: 'pelA' }));
+});
+
+test('on ne retire ni la présidente, ni soi-même ; le reste des admins oui', async () => {
+  await assertFails(deleteDoc(doc(sec(), 'admins/sarah@gmail.com')));
+  await assertFails(deleteDoc(doc(sec(), 'admins/secretariat@gmail.com')));
+  await assertSucceeds(deleteDoc(doc(sec(), 'admins/abbe@gmail.com')));
+});
+
+test('les invitations ne sont vues que par les admins', async () => {
+  await assertSucceeds(setDoc(doc(admin(), 'invitations/i1'), { type: 'pelerin', email: 'ami@exemple.fr' }));
+  await assertFails(getDoc(doc(membre('logi'), 'invitations/i1')));
+  await assertFails(getDoc(doc(intrus(), 'invitations/i1')));
+  await assertSucceeds(setDoc(doc(admin(), 'config/app'), { smsAlerte: '07' }));
+});

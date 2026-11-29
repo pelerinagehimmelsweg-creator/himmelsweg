@@ -72,6 +72,7 @@ function doPost(e) {
     if (demande.action === 'verifier') return json_(verifier_(demande.ref));
     if (demande.action === 'notifier') return json_(notifier_(demande));
     if (demande.action === 'site') return json_(site_(demande));
+    if (demande.action === 'inviter') return json_(inviter_(demande));
     if (demande.action === 'photo') return json_(photo_(demande));
     if (demande.action === 'photoTri') return json_(photoTri_(demande));
     if (demande.action === 'photoSupprimer') return json_(photoSupprimer_(demande));
@@ -730,6 +731,46 @@ function envoyer_(a, sujet, texte, lien, bouton) {
   const options = { name: 'Pèlerinage Himmelsweg', htmlBody: html };
   if (GmailApp.getAliases().indexOf(EXPEDITEUR) !== -1) options.from = EXPEDITEUR;
   GmailApp.sendEmail(a, sujet, texte, options);
+}
+
+/**
+ * Invitation envoyée par un admin depuis l'app (écran « Inviter »), au nom du secrétariat.
+ * d = { idToken, type: 'pelerin' | 'equipe' | 'admin', email, prenom, de (qui invite), equipe (rôles en clair), lien }
+ * Le lien doit mener à l'app : formulaire d'inscription, lien personnel ou page d'accueil.
+ */
+function inviter_(d) {
+  const appelant = qui_(d.idToken);
+  if (!appelant.admin) throw refus_('Réservé aux administrateurs.');
+  const email = String(d.email || '').trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 120) throw refus_('Adresse e-mail invalide.');
+  const m = /^https:\/\/[^\/?#]+(\/.*)?$/.exec(String(d.lien || ''));
+  const chemin = (m && m[1]) || '/';
+  if (!m || !/^\/(inscription\?[A-Za-z0-9=&%._~+-]*|#cle=[A-Za-z0-9_-]+|)$/.test(chemin)) throw refus_('Lien invalide.');
+  const lien = ADRESSE_APP + chemin;
+  const court = (v, n) => String(v || '').replace(/[\r\n]+/g, ' ').trim().slice(0, n);
+  const prenom = court(d.prenom, 40);
+  const de = court(d.de, 80) || 'Le secrétariat du pèlerinage';
+  const bonjour = prenom ? `Bonjour ${prenom},` : 'Bonjour,';
+  const signature = ['', 'À bientôt sur le chemin du Ciel,', de, 'Pèlerinage Himmelsweg'];
+  let sujet, texte, bouton;
+  if (d.type === 'pelerin') {
+    sujet = `${de.split(',')[0]} vous invite au pèlerinage Himmelsweg`;
+    bouton = 'Je m’inscris';
+    texte = [bonjour, '', 'Je vous invite au pèlerinage Himmelsweg : trois jours de marche et de prière en Alsace, les 7, 8 et 9 mai 2027.', '', 'Pour vous inscrire, il suffit d’ouvrir ce lien :', lien, '', 'Nous serions heureux de vous compter parmi nous.'].concat(signature);
+  } else if (d.type === 'equipe') {
+    const equipe = court(d.equipe, 120);
+    sujet = 'Votre accès à l’application du pèlerinage Himmelsweg' + (prenom ? ` (${prenom})` : '');
+    bouton = 'Ouvrir mon application';
+    texte = [bonjour, '', `Merci de rejoindre l’équipe du pèlerinage Himmelsweg${equipe ? ` (${equipe})` : ''}, les 7, 8 et 9 mai 2027.`, '', 'Voici votre lien personnel vers l’application du pèlerinage :', lien, '', 'Ouvrez-le sur votre téléphone : l’application s’ouvre directement, sans mot de passe. Vos outils sont dans l’onglet Équipe.', 'Ajoutez-la ensuite à votre écran d’accueil : elle fonctionnera même sans réseau pendant la marche.', '', 'Ce lien est personnel : merci de ne pas le transmettre.'].concat(signature);
+  } else if (d.type === 'admin') {
+    sujet = 'Vous êtes administrateur de l’application du pèlerinage Himmelsweg';
+    bouton = 'Ouvrir l’application';
+    texte = [bonjour, '', 'Vous êtes maintenant administrateur de l’application du pèlerinage Himmelsweg : inscriptions, chapitres, notifications, site internet.', '', 'Pour vous connecter, ouvrez ce lien puis touchez « Se connecter avec Google », avec le compte Google de cette adresse : ' + email, lien].concat(signature);
+  } else {
+    throw refus_('Demande invalide.');
+  }
+  envoyer_(email, sujet, texte.join('\n'), lien, bouton);
+  return { envoye: true };
 }
 
 /* ------------------------------------------------------------------ */

@@ -2,6 +2,10 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Texte, useAbonnement } from '../composants/base.jsx';
 import { RUBRIQUES, droits, rubriqueDe } from '../donnees/modele.js';
+import { SIGNATURES, texteSignature } from '../donnees/responsables.js';
+
+/** Présidente et aumônier, pour signer les textes (leur nom suit le réglage des admins). */
+export const useResponsables = (donnees) => useAbonnement((cb) => (donnees.ecouterResponsables ? donnees.ecouterResponsables(cb) : (cb({}), () => {})), [donnees], {});
 
 const TITRES = {
   infos: { titre: 'Infos pratiques', intro: 'Tout ce qu’il faut savoir pour le pèlerinage. Disponible même sans réseau.' },
@@ -13,6 +17,7 @@ export const textesDe = (tous, rubrique) => (tous ?? []).filter((c) => rubriqueD
 /** Onglet Infos ou Prier : un sommaire, puis chaque texte. */
 export function Rubrique({ donnees, session, rubrique, ancre }) {
   const tous = useAbonnement((cb) => donnees.ecouterContenus(cb), [donnees], null);
+  const resp = useResponsables(donnees);
   const [edition, setEdition] = useState(null);
   const peutModifier = droits(session).modifierContenus;
   const liste = textesDe(tous, rubrique);
@@ -40,7 +45,7 @@ export function Rubrique({ donnees, session, rubrique, ancre }) {
         </nav>
       )}
       {liste.map((c) => (
-        <TexteAdmin key={c.id} c={c} peutModifier={peutModifier} modifier={() => setEdition(c)} />
+        <TexteAdmin key={c.id} c={c} resp={resp} peutModifier={peutModifier} modifier={() => setEdition(c)} />
       ))}
       {peutModifier && (
         <button type="button" class="bouton secondaire" onClick={() => setEdition(nouveau(rubrique, liste))}>
@@ -53,8 +58,9 @@ export function Rubrique({ donnees, session, rubrique, ancre }) {
 
 export const nouveau = (rubrique, liste) => ({ rubrique, titre: '', texte: '', ordre: (liste.at(-1)?.ordre ?? 0) + 1 });
 
-export function TexteAdmin({ c, peutModifier, modifier, titreNiveau = 2 }) {
+export function TexteAdmin({ c, resp, peutModifier, modifier, titreNiveau = 2 }) {
   const H = `h${titreNiveau}`;
+  const signe = texteSignature(resp, c.signature);
   return (
     <article class="carte" id={c.id}>
       <div class="carte-titre">
@@ -66,6 +72,7 @@ export function TexteAdmin({ c, peutModifier, modifier, titreNiveau = 2 }) {
         )}
       </div>
       <Texte texte={c.texte} />
+      {signe && <p class="signature-texte">{signe}</p>}
     </article>
   );
 }
@@ -116,6 +123,17 @@ export function EditeurContenu({ donnees, contenu, fermer }) {
         Astuces : une ligne qui commence par « - » fait une liste. **mot** met en gras, *mot* en italique.
         [Texte](https://adresse) fait un lien, [06 12 34 56 78](tel:0612345678) un numéro à appeler.
       </p>
+      <label>
+        Signé par
+        <select value={c.signature ?? ''} onChange={champ('signature')}>
+          {SIGNATURES.map(([v, t]) => (
+            <option key={v} value={v}>
+              {t}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p class="aide">Le nom suit le réglage « Présidente et aumônier » : il change tout seul si la personne change.</p>
       <label>
         Position dans la liste
         <input type="number" value={c.ordre} onInput={champ('ordre')} />

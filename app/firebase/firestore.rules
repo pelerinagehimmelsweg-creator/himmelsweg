@@ -6,7 +6,7 @@ rules_version = '2';
 //
 // Qui est qui :
 //  - admin : connecté avec Google, adresse inscrite dans la collection « admins »
-//            (un document par adresse, ex. admins/directrice@gmail.com) ;
+//            (un document par adresse, ex. admins/presidente@gmail.com) ;
 //  - participant : connecté par son lien personnel, son identifiant = celui de sa fiche membres/{id}.
 
 service cloud.firestore {
@@ -26,10 +26,41 @@ service cloud.firestore {
     function monChapitre() { return moi().get('chapitre', null); }
     function memeChapitre(ch) { return ch != null && monChapitre() == ch; }
 
-    // Liste des admins : chacun ne peut vérifier que sa propre adresse.
+    // Présidente et aumônier (config/responsables) : désignés par un admin. Une fois désignés,
+    // eux seuls peuvent changer ce réglage. « emails » liste leurs adresses en minuscules.
+    function monEmail() { return request.auth.token.email.lower(); }
+    function refResponsables() { return /databases/$(database)/documents/config/responsables; }
+    function emailsResponsables() {
+      return exists(refResponsables()) ? get(refResponsables()).data.get('emails', []) : [];
+    }
+    function peutChangerResponsables() {
+      return estAdmin() && (emailsResponsables().size() == 0 || emailsResponsables().hasAny([monEmail()]));
+    }
+    match /config/responsables {
+      allow read: if estAdmin() || jeSuisMembre();
+      allow write: if peutChangerResponsables()
+        && request.resource.data.keys().hasOnly(['presidente', 'aumonier', 'emails', 'maj', 'par'])
+        && request.resource.data.emails is list;
+    }
+
+    // Liste des admins (un document par adresse Google, en minuscules).
+    // Chacun peut vérifier sa propre adresse ; les admins voient la liste et invitent d'autres admins.
+    // On ne retire ni soi-même, ni la présidente ou l'aumônier ; seuls eux changent le titre « responsable ».
     match /admins/{email} {
-      allow get: if connecte() && request.auth.token.email.lower() == email;
-      allow list, write: if false; // géré dans la console Firebase
+      allow get: if connecte() && (monEmail() == email || estAdmin());
+      allow list: if estAdmin();
+      allow create: if estAdmin()
+        && request.resource.data.keys().hasOnly(['nom', 'responsable', 'par', 'le'])
+        && (request.resource.data.get('responsable', null) == null || peutChangerResponsables());
+      allow update: if estAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nom', 'responsable', 'par', 'le'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['responsable']) || peutChangerResponsables());
+      allow delete: if estAdmin() && email != monEmail() && !emailsResponsables().hasAny([email]);
+    }
+
+    // Invitations envoyées par les admins : pèlerins, membres d'équipe, administrateurs.
+    match /invitations/{id} {
+      allow read, write: if estAdmin();
     }
 
     // Contenus avant / pendant / après : lus par tous les connectés, écrits par les admins.
@@ -52,7 +83,7 @@ service cloud.firestore {
     match /config/{id} {
       // config/inscription est publique ; config/app (numéro d'alerte…) pour les connectés.
       allow read: if id == 'inscription' || estAdmin() || jeSuisMembre();
-      allow write: if estAdmin();
+      allow write: if estAdmin() && id != 'responsables';
     }
 
     // ----- Outils des équipes -----

@@ -11,6 +11,7 @@ import chapelet from '../assets/photos/chapelet-mains.jpg';
 import rocher from '../assets/photos/banniere-rocher.jpg';
 import chateau from '../assets/photos/chateau-colline.jpg';
 import logo from '../assets/logo-blason.png';
+import { reglages } from '../lib/donnees';
 
 // Photos de la communication : de dos ou de loin seulement, jamais de visage.
 const PHOTOS = [
@@ -22,9 +23,11 @@ const PHOTOS = [
   { src: chateau, alt: 'Un château sur les collines boisées des Vosges' },
 ];
 
+// Signataires : réglés dans l'app (Présidente, aumônier et admins), recopiés dans reglages.yml.
+const r = await reglages();
 const SIGNATURES = [
-  { nom: 'Sarah', role: 'Présidente du pèlerinage' },
-  { nom: 'Abbé Molin', role: 'Aumônier du pèlerinage' },
+  { nom: r.presidente || 'La présidente', role: 'Présidente du pèlerinage' },
+  { nom: r.aumonier || 'L’aumônier', role: 'Aumônier du pèlerinage' },
 ];
 ---
 <Base titre="Une lettre pour vous" description="Le pèlerinage Himmelsweg vous écrit : trois jours de marche et de prière en Alsace, les 7, 8 et 9 mai 2027.">

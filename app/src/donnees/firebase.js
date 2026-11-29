@@ -35,6 +35,7 @@ import { REPAS_CONFIG_DEPART, texteAlerte } from './equipes.js';
 import { droits, sansRolesDeChapitre } from './modele.js';
 import { CONTENUS } from './exemples.js';
 import { CONFIG_DEPART, QUESTIONS_DEPART } from './questionnaire.js';
+import { emailsResponsables } from './responsables.js';
 
 export function creerFirebase(config, urlScript, cleVapid) {
   const app = initializeApp(config);
@@ -347,6 +348,40 @@ export function creerFirebase(config, urlScript, cleVapid) {
     ecouterProgrammees: (cb) => liste(collection(db, 'programmees'), cb),
     programmerNotification: (n) => addDoc(collection(db, 'programmees'), { ...n, par: session?.email ?? '', cree: new Date().toISOString() }),
     annulerProgrammee: (id) => deleteDoc(doc(db, 'programmees', id)),
+    // Présidente et aumônier (config/responsables) : ils deviennent administrateurs (admins/{email}).
+    ecouterResponsables: (cb) =>
+      onSnapshot(
+        doc(db, 'config', 'responsables'),
+        (d) => cb(d.data() ?? {}),
+        () => cb({}),
+      ),
+    async designerResponsable(quoi, personne) {
+      const avant = (await getDoc(doc(db, 'config', 'responsables'))).data() ?? {};
+      const apres = { ...avant, [quoi]: personne ?? null };
+      const lot = writeBatch(db);
+      lot.set(doc(db, 'config', 'responsables'), { ...apres, emails: emailsResponsables(apres), maj: new Date().toISOString(), par: session?.email ?? '' });
+      const ancien = avant[quoi]?.email?.toLowerCase();
+      const nouveau = personne?.email?.toLowerCase();
+      // L'ancien responsable reste administrateur (on peut le retirer dans la liste), sans son titre.
+      if (ancien && ancien !== nouveau && (await getDoc(doc(db, 'admins', ancien))).exists()) lot.update(doc(db, 'admins', ancien), { responsable: null });
+      if (nouveau) lot.set(doc(db, 'admins', nouveau), { nom: personne.nom ?? '', responsable: quoi, par: session?.email ?? '', le: new Date().toISOString() }, { merge: true });
+      await lot.commit();
+    },
+    ecouterAdmins: (cb) => liste(collection(db, 'admins'), cb),
+    async ajouterAdmin({ email, nom }) {
+      const id = email.trim().toLowerCase();
+      if ((await getDoc(doc(db, 'admins', id))).exists()) return false;
+      await setDoc(doc(db, 'admins', id), { nom: nom ?? '', par: session?.email ?? '', le: new Date().toISOString() });
+      return true;
+    },
+    retirerAdmin: (email) => deleteDoc(doc(db, 'admins', email.toLowerCase())),
+    // Invitations envoyées par les admins (pèlerins, membres d'équipe, administrateurs).
+    ecouterInvitations: (cb) => liste(collection(db, 'invitations'), (l) => cb(l.sort((a, b) => String(b.le).localeCompare(String(a.le))))),
+    enregistrerInvitation: async (inv) => (await addDoc(collection(db, 'invitations'), { ...inv, par: session?.email ?? '', le: new Date().toISOString() })).id,
+    modifierInvitation: (id, champs) => updateDoc(doc(db, 'invitations', id), champs),
+    // L'e-mail part du secrétariat, par le script Google (admins seulement).
+    envoyerEmailInvitation: async (inv) => script('inviter', { idToken: await auth.currentUser.getIdToken(), ...inv }),
+
     // Désistement ou fiche de test : la fiche, ses infos protégées et son lien disparaissent.
     async supprimerMembre(id) {
       const cle = (await getDoc(doc(db, 'membres', id, 'admin', 'lien'))).data()?.cle;

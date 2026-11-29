@@ -5,6 +5,8 @@ import { droits } from '../donnees/modele.js';
 import { FILS, UNITES, filsDe, lienCarte, lienSms, listeDeCourses } from '../donnees/equipes.js';
 import { MARQUEUR_PRENOM, MODELES_NOTIFICATION, notificationAffichee, personnaliser, quandNotification } from '../donnees/notifications.js';
 import { Banniere, useAffiche } from '../composants/banniere.jsx';
+import { useResponsables } from './contenus.jsx';
+import { SIGNATURES, texteSignature, titreDe } from '../donnees/responsables.js';
 
 const a = (session, ...roles) => session.estAdmin || roles.some((r) => session.roles?.includes(r));
 export const aDesOutils = (session) => a(session, 'repas', 'logistique', 'chef', 'securite');
@@ -671,10 +673,15 @@ function Alertes({ donnees, session }) {
 
 /* ---------------- Admin : notifications ---------------- */
 
-export function EnvoiNotification({ donnees }) {
+export function EnvoiNotification({ donnees, session }) {
   const chapitres = useAbonnement((cb) => donnees.ecouterChapitres(cb), [donnees], []);
   const programmees = useAbonnement((cb) => donnees.ecouterProgrammees(cb), [donnees], []);
-  const [f, setF] = useState({ cible: 'tous', valeur: '', titre: '', texte: '', modele: 'annonce', quand: 'maintenant', le: '' });
+  const resp = useResponsables(donnees);
+  const [f, setF] = useState({ cible: 'tous', valeur: '', titre: '', texte: '', modele: 'annonce', quand: 'maintenant', le: '', signature: null });
+  // La présidente ou l'aumônier signe par défaut ses propres messages.
+  const signature = f.signature ?? titreDe(resp, session?.email) ?? '';
+  const signe = texteSignature(resp, signature);
+  const texteFinal = (t) => (signe && t.trim() ? `${t.trim()}\n${signe}` : t.trim());
   const [vue, setVue] = useState('android');
   const [etat, setEtat] = useState('');
   const [envoi, setEnvoi] = useState(false);
@@ -685,14 +692,14 @@ export function EnvoiNotification({ donnees }) {
     ['repas', 'Équipe repas'],
     ['chorale', 'Chorale'],
   ];
-  const n = notificationAffichee(f);
+  const n = notificationAffichee({ ...f, texte: texteFinal(f.texte) });
   const nomCible = (p) =>
     p.cible === 'tous' ? 'Tous les inscrits' : p.cible === 'moi' ? 'Moi (essai)' : p.cible === 'chapitre' ? (chapitres.find((c) => c.id === p.valeur)?.nom ?? 'Un chapitre') : (ROLES_CIBLES.find(([v]) => v === p.valeur)?.[1] ?? p.valeur);
   const envoyer = async (e) => {
     e.preventDefault();
     if (!f.titre.trim() || !f.texte.trim()) return setEtat('Écrivez un titre et un message.');
     if (f.cible === 'chapitre' || f.cible === 'role') if (!f.valeur) return setEtat('Choisissez à qui envoyer.');
-    const message = { cible: f.cible, valeur: f.valeur, titre: f.titre.trim(), texte: f.texte.trim(), modele: f.modele };
+    const message = { cible: f.cible, valeur: f.valeur, titre: f.titre.trim(), texte: texteFinal(f.texte), modele: f.modele };
     setEnvoi(true);
     try {
       if (f.quand === 'programmer') {
@@ -782,6 +789,16 @@ export function EnvoiNotification({ donnees }) {
       </label>
       <BoutonPrenom champ="notif-texte" valeur={f.texte} changer={(texte) => setF({ ...f, texte })} />
       <small class="aide">« {MARQUEUR_PRENOM} » est remplacé par le prénom de chaque pèlerin (Anne, Paul…).</small>
+      <label>
+        Signé par
+        <select value={signature} onChange={(e) => setF({ ...f, signature: e.currentTarget.value })}>
+          {SIGNATURES.map(([v, t]) => (
+            <option key={v} value={v}>
+              {v ? texteSignature(resp, v) : t}
+            </option>
+          ))}
+        </select>
+      </label>
 
       <section class="apercu-notif">
         <div class="onglets-internes" role="tablist">
@@ -795,7 +812,7 @@ export function EnvoiNotification({ donnees }) {
             </button>
           ))}
         </div>
-        <ApercuNotification n={{ ...n, titre: personnaliser(f.titre, 'Anne') || 'Votre titre', texte: personnaliser(f.texte, 'Anne') || 'Votre message s’affichera ici.' }} vue={vue} />
+        <ApercuNotification n={{ ...n, titre: personnaliser(f.titre, 'Anne') || 'Votre titre', texte: personnaliser(texteFinal(f.texte), 'Anne') || 'Votre message s’affichera ici.' }} vue={vue} />
         {/\{pr[ée]nom\}/i.test(f.titre + f.texte) && <small class="aide">Aperçu pour une pèlerine prénommée Anne.</small>}
       </section>
 
