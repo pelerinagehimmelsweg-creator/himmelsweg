@@ -67,11 +67,11 @@ export function App({ donnees }) {
 
   // Arrivée par le lien personnel reçu par e-mail : app.himmelsweg.fr/#cle=...
   useEffect(() => {
-    const m = /^cle=(.+)$/.exec(route);
+    // Ou lien de connexion admin à usage unique : app.himmelsweg.fr/#admin=...
+    const m = /^(cle|admin)=(.+)$/.exec(route);
     if (!m) return;
     setLienEnCours(true);
-    donnees
-      .connexionLien(decodeURIComponent(m[1]))
+    (m[1] === 'admin' ? donnees.connexionLienAdmin(decodeURIComponent(m[2])) : donnees.connexionLien(decodeURIComponent(m[2])))
       .then(() => history.replaceState(null, '', '#/'))
       .catch((e) => setErreurLien(e.message))
       .finally(() => setLienEnCours(false));
@@ -79,7 +79,7 @@ export function App({ donnees }) {
 
   if (session === undefined || lienEnCours) return <div class="chargement">Chargement…</div>;
   if (!session || session.refuse) {
-    return <Connexion donnees={donnees} erreur={erreurLien || session?.refuse} />;
+    return <Connexion donnees={donnees} erreur={erreurLien || session?.refuse} secours={route === '/secours'} />;
   }
 
   const deuxEspaces = !!session.estAdmin && !!session.aFiche;

@@ -72,7 +72,7 @@ export function AdminInviter({ donnees, session, type: typeDepart }) {
     const nom = choisi ? choisi.nom ?? '' : f.nom.trim();
     if (type === 'equipe' && f.qui === 'inscrit' && !choisi) return setErreur('Choisissez la personne parmi les inscrits.');
     if (!choisi && !prenom) return setErreur('Écrivez au moins le prénom.');
-    if (type === 'admin' && !emailValide(email)) return setErreur('Un administrateur se connecte avec Google : son adresse e-mail est indispensable.');
+    if (type === 'admin' && !emailValide(email)) return setErreur('Un administrateur reçoit son lien de connexion par e-mail : son adresse est indispensable.');
     if (email && !emailValide(email)) return setErreur('Cette adresse e-mail ne semble pas valable.');
     if (type === 'equipe' && !f.roles.length) return setErreur('Choisissez au moins une équipe.');
     if (type === 'equipe' && f.qui === 'nouveau' && !f.groupe) return setErreur('Indiquez s’il s’agit d’un homme ou d’une femme (chapitres non mixtes).');
@@ -99,13 +99,21 @@ export function AdminInviter({ donnees, session, type: typeDepart }) {
       } else {
         const nouveau = await donnees.ajouterAdmin({ email, nom: `${prenom} ${nom}`.trim() });
         if (!nouveau) note = 'Cette adresse était déjà administratrice.';
-        lien = `${location.origin}/`;
         id = await donnees.enregistrerInvitation(base);
       }
 
       let emailEnvoye = false;
       let emailErreur = '';
-      if (email) {
+      if (type === 'admin') {
+        // Son lien de connexion part directement par e-mail ; il n'est jamais affiché ici (usage unique, à son nom).
+        try {
+          await donnees.envoyerLienAdmin(email, de, { invitation: true, prenom });
+          emailEnvoye = true;
+          await donnees.modifierInvitation(id, { emailEnvoye: true });
+        } catch (er) {
+          emailErreur = er.message;
+        }
+      } else if (email) {
         try {
           await donnees.envoyerEmailInvitation({ type, email, prenom, de, equipe: f.roles.map(nomRole).join(', '), lien });
           emailEnvoye = true;
@@ -127,7 +135,10 @@ export function AdminInviter({ donnees, session, type: typeDepart }) {
     <>
       <Retour vers="#/admin/messages" />
       <h1>Inviter des personnes</h1>
-      <p class="discret">L’invitation part par e-mail au nom du secrétariat, et vous obtenez aussi un lien à envoyer vous-même.</p>
+      <p class="discret">
+        L’invitation part par e-mail au nom du secrétariat
+        {type === 'admin' ? ', avec le lien de connexion de l’administrateur.' : ', et vous obtenez aussi un lien à envoyer vous-même.'}
+      </p>
 
       {resultat && <ResultatInvitation r={resultat} de={de} fermer={() => setResultat(null)} />}
 
@@ -186,7 +197,7 @@ export function AdminInviter({ donnees, session, type: typeDepart }) {
         )}
 
         <label>
-          {type === 'admin' ? 'Adresse du compte Google' : 'Adresse e-mail'}
+          Adresse e-mail
           <input
             type="email"
             value={choisi && !f.email ? choisi.email ?? '' : f.email}
@@ -195,7 +206,7 @@ export function AdminInviter({ donnees, session, type: typeDepart }) {
             autocomplete="off"
           />
         </label>
-        {type === 'admin' && <small class="aide">Il se connectera en touchant « Se connecter avec Google », avec le compte de cette adresse.</small>}
+        {type === 'admin' && <small class="aide">Il reçoit à cette adresse son lien de connexion, valable 7 jours et une seule fois.</small>}
 
         {type === 'equipe' && (
           <>
@@ -260,7 +271,7 @@ export function AdminInviter({ donnees, session, type: typeDepart }) {
 function messagePartage(r, de) {
   if (r.type === 'pelerin') return `${de.split(',')[0]} vous invite au pèlerinage Himmelsweg, trois jours de marche et de prière en Alsace, les 7, 8 et 9 mai 2027. Pour vous inscrire : ${r.lien}`;
   if (r.type === 'equipe') return `Voici votre lien personnel vers l’application du pèlerinage Himmelsweg (merci de ne pas le transmettre) : ${r.lien}`;
-  return `Vous êtes administrateur de l’application du pèlerinage Himmelsweg. Connectez-vous avec le compte Google de ${r.email} : ${r.lien}`;
+  return '';
 }
 
 function ResultatInvitation({ r, de, fermer }) {
@@ -287,25 +298,33 @@ function ResultatInvitation({ r, de, fermer }) {
       </div>
       {r.note && <p>{r.note}</p>}
       {r.emailEnvoye && <p class="info">E-mail envoyé à {r.email} depuis secretariat@himmelsweg.fr.</p>}
-      {r.email && !r.emailEnvoye && <p class="alerte">L’e-mail n’est pas parti ({r.emailErreur}). Envoyez le lien ci-dessous vous-même.</p>}
-      {!r.email && <p>Pas d’adresse e-mail : envoyez ce lien vous-même.</p>}
-      <p class="lien-invitation">{r.lien}</p>
-      <div class="actions">
-        {typeof navigator.share === 'function' && (
-          <button type="button" class="bouton" onClick={partager}>
-            Partager
-          </button>
-        )}
-        <a class="bouton secondaire" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener">
-          WhatsApp
-        </a>
-        <a class="bouton secondaire" href={`sms:?&body=${encodeURIComponent(message)}`}>
-          SMS
-        </a>
-        <button type="button" class="bouton secondaire" onClick={copier}>
-          {copie ? 'Copié' : 'Copier le message'}
-        </button>
-      </div>
+      {r.type === 'admin' && !r.emailEnvoye && (
+        <p class="alerte">L’e-mail n’est pas parti ({r.emailErreur}). Réessayez avec « Envoyer un lien » dans Réglages → Présidente, aumônier et admins.</p>
+      )}
+      {r.type === 'admin' && r.emailEnvoye && <p class="discret">Il contient son lien de connexion, valable 7 jours et une seule fois.</p>}
+      {r.type !== 'admin' && r.email && !r.emailEnvoye && <p class="alerte">L’e-mail n’est pas parti ({r.emailErreur}). Envoyez le lien ci-dessous vous-même.</p>}
+      {r.type !== 'admin' && (
+        <>
+          {!r.email && <p>Pas d’adresse e-mail : envoyez ce lien vous-même.</p>}
+          <p class="lien-invitation">{r.lien}</p>
+          <div class="actions">
+            {typeof navigator.share === 'function' && (
+              <button type="button" class="bouton" onClick={partager}>
+                Partager
+              </button>
+            )}
+            <a class="bouton secondaire" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener">
+              WhatsApp
+            </a>
+            <a class="bouton secondaire" href={`sms:?&body=${encodeURIComponent(message)}`}>
+              SMS
+            </a>
+            <button type="button" class="bouton secondaire" onClick={copier}>
+              {copie ? 'Copié' : 'Copier le message'}
+            </button>
+          </div>
+        </>
+      )}
       {r.type === 'equipe' && <p class="discret">Ce lien ouvre l’app au nom de la personne : ne l’envoyez qu’à elle.</p>}
     </section>
   );
@@ -324,6 +343,19 @@ export function AdminResponsables({ donnees, session }) {
   const peutChanger = peutChangerResponsables(resp, session.email);
   const emails = emailsResponsables(resp);
   const monEmail = session.email?.toLowerCase();
+
+  const [envoiLien, setEnvoiLien] = useState(null);
+  const envoyerLien = async (a) => {
+    setEnvoiLien(a.id);
+    setMsg('');
+    try {
+      await donnees.envoyerLienAdmin(a.id, signataire(resp, session));
+      setMsg(`Lien de connexion envoyé à ${a.id === monEmail ? 'votre adresse' : a.nom || a.id}, depuis secretariat@himmelsweg.fr. Il est valable 7 jours et ne sert qu’une fois.`);
+    } catch (e) {
+      setMsg(e.message);
+    }
+    setEnvoiLien(null);
+  };
 
   const retirer = async (a) => {
     if (!confirm(`Retirer ${a.nom || a.id} des administrateurs ?`)) return;
@@ -411,16 +443,25 @@ export function AdminResponsables({ donnees, session }) {
                     <br />
                     <span class="discret">{a.id}</span>
                   </span>
-                  {!protege && (
-                    <button type="button" class="lien-bouton danger" onClick={() => retirer(a)}>
-                      Retirer
+                  <span class="actions-admin">
+                    <button type="button" class="lien-bouton" disabled={envoiLien === a.id} onClick={() => envoyerLien(a)}>
+                      {envoiLien === a.id ? 'Envoi…' : a.id === monEmail ? 'M’envoyer un lien' : 'Envoyer un lien'}
                     </button>
-                  )}
+                    {!protege && (
+                      <button type="button" class="lien-bouton danger" onClick={() => retirer(a)}>
+                        Retirer
+                      </button>
+                    )}
+                  </span>
                 </li>
               );
             })}
         </ul>
-        <p class="discret">Les adresses ajoutées dans la console Firebase apparaissent aussi ici.</p>
+        <p class="discret">
+          Les administrateurs se connectent avec le lien reçu par e-mail (valable 7 jours, une seule fois). « M’envoyer un lien » sert pour un nouveau
+          téléphone ou un ordinateur.
+          Les adresses ajoutées dans la console Firebase apparaissent aussi ici.
+        </p>
       </section>
     </>
   );
@@ -508,12 +549,12 @@ function DesignerResponsable({ donnees, quoi, resp, membres, fermer }) {
       </label>
       <small class="aide">Il apparaît sous les textes, les notifications et la lettre aux entreprises.</small>
       <label>
-        Adresse du compte Google
+        Adresse e-mail
         <input type="email" value={email} onInput={(e) => setEmail(e.currentTarget.value)} autocomplete="off" />
       </label>
       <small class="aide">
-        {quoi === 'presidente' ? 'Elle' : 'Il'} devient administrat{quoi === 'presidente' ? 'rice' : 'eur'} : connexion avec « Se connecter avec Google », avec le compte de cette
-        adresse. Son lien personnel de pèlerin continue de marcher.
+        {quoi === 'presidente' ? 'Elle' : 'Il'} devient administrat{quoi === 'presidente' ? 'rice' : 'eur'} et se connecte avec le lien envoyé à cette adresse
+        (« Envoyer un lien » dans la liste des administrateurs). Son lien personnel de pèlerin continue de marcher.
       </small>
       <div class="actions">
         <button class="bouton" disabled={envoi}>

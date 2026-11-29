@@ -353,3 +353,12 @@ test('admin aussi inscrit : sa session de pèlerin garde ses droits d’admin, t
   await assertFails(getDocs(collection(sarah(), 'membres')));
   await assertSucceeds(getDoc(doc(sarah(), 'membres/pelA')));
 });
+
+test('admin entré par le lien reçu par e-mail, sans fiche : admin, pas pèlerin', async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'admins/abbe@exemple.fr'), { nom: 'Abbé' }));
+  const abbe = env.authenticatedContext('admin-xyz', { adminEmail: 'abbe@exemple.fr' }).firestore();
+  await assertSucceeds(getDocs(collection(abbe, 'membres')));
+  await assertSucceeds(getDoc(doc(abbe, 'admins/abbe@exemple.fr')));
+  // Les liens de connexion ne sont jamais lisibles depuis un téléphone.
+  await assertFails(getDoc(doc(abbe, 'liensAdmin/abc')));
+});

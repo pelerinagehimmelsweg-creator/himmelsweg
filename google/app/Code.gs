@@ -68,6 +68,8 @@ function doPost(e) {
   try {
     if (demande.action === 'connexion') return json_(connexion_(demande));
     if (demande.action === 'connexionAdmin') return json_(connexionAdmin_(demande));
+    if (demande.action === 'lienAdmin') return json_(lienAdmin_(demande));
+    if (demande.action === 'connexionLienAdmin') return json_(connexionLienAdmin_(demande));
     if (demande.action === 'inscription') return json_(inscrire_(demande));
     if (demande.action === 'payer') return json_(payer_(demande.ref));
     if (demande.action === 'verifier') return json_(verifier_(demande.ref));
@@ -111,6 +113,66 @@ function connexionAdmin_(d) {
   const m = lireDocument_('membres/' + d.membreId);
   if (!m || String(m.email || '').trim().toLowerCase() !== appelant.email) throw refus_('Aucune fiche de pèlerin à cette adresse.');
   return { jeton: jetonDeConnexion_(d.membreId, { adminEmail: appelant.email }) };
+}
+
+/**
+ * Connexion admin sans Google : depuis l'espace admin, un admin envoie à un autre admin (par le secrétariat)
+ * un lien de connexion valable une seule fois et quelques jours.
+ * d = { idToken (admin qui envoie), email (admin qui reçoit, éventuellement lui-même), de (nom de l'expéditeur),
+ *       invitation (true : e-mail d'accueil d'un nouvel admin), prenom }
+ * Le lien n'est jamais renvoyé à l'app : il ne part qu'à l'adresse de l'admin, pour qu'aucun admin n'entre au nom d'un autre.
+ */
+const LIEN_ADMIN_JOURS = 7;
+function lienAdmin_(d) {
+  const appelant = qui_(d.idToken);
+  if (!appelant.admin) throw refus_('Réservé aux administrateurs.');
+  const email = String(d.email || '').trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 120) throw refus_('Adresse e-mail invalide.');
+  if (!lireDocument_('admins/' + encodeURIComponent(email))) throw refus_('Cette adresse n’est pas administratrice.');
+  const cache = CacheService.getScriptCache();
+  const cleCache = 'lien_admin_' + email;
+  if (cache.get(cleCache)) throw refus_('Un lien vient déjà de partir vers cette adresse. Réessayez dans une minute.');
+  cache.put(cleCache, '1', 60);
+  const cle = nouvelleCle_();
+  enregistrer_([ecriture_('liensAdmin/' + cle, { email, par: appelant.email || '', expire: new Date(Date.now() + LIEN_ADMIN_JOURS * 86400000) }, { existe: false })]);
+  const lien = `${ADRESSE_APP}/#admin=${cle}`;
+  const court = (v, n) => String(v || '').replace(/[\r\n]+/g, ' ').trim().slice(0, n);
+  const de = court(d.de, 80);
+  const prenom = court(d.prenom, 40);
+  const validite = `Ce lien est valable ${LIEN_ADMIN_JOURS} jours et ne sert qu’une fois : ouvrez-le sur le téléphone ou l’ordinateur où vous voulez utiliser l’app. Pour un autre appareil, demandez un nouveau lien (vous pouvez aussi vous l’envoyer vous-même depuis l’espace admin). Si vous êtes aussi inscrit au pèlerinage, vous retrouverez vos deux espaces, pèlerin et admin.`;
+  const moiMeme = appelant.email && appelant.email === email;
+  let sujet, texte;
+  if (d.invitation) {
+    sujet = 'Vous êtes administrateur de l’application du pèlerinage Himmelsweg';
+    texte = [prenom ? `Bonjour ${prenom},` : 'Bonjour,', '', 'Vous êtes maintenant administrateur de l’application du pèlerinage Himmelsweg : inscriptions, chapitres, notifications, site internet.', '', 'Pour vous connecter, ouvrez ce lien :', lien, '', validite, '', 'À bientôt sur le chemin du Ciel,', de || 'Le secrétariat du pèlerinage', 'Pèlerinage Himmelsweg'];
+  } else {
+    sujet = 'Votre lien de connexion à l’application Himmelsweg';
+    const intro = moiMeme ? 'Voici le lien de connexion que vous avez demandé' : (de ? de + ' vous envoie' : 'Voici') + ' votre lien de connexion';
+    texte = ['Bonjour,', '', intro + ' à l’application du pèlerinage Himmelsweg, comme administrateur :', lien, '', validite, '', 'Le secrétariat du pèlerinage Himmelsweg'];
+  }
+  envoyer_(email, sujet, texte.join('\n'), lien, d.invitation ? 'Ouvrir l’application' : 'Me connecter');
+  return { envoye: true };
+}
+
+function connexionLienAdmin_(d) {
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(d.cle || '')) throw refus_('Demande invalide.');
+  const lien = lireDocument_('liensAdmin/' + d.cle);
+  const perime = 'Ce lien a expiré ou a déjà servi. Demandez-en un nouveau à un administrateur.';
+  if (!lien || !lien.email) throw refus_(perime);
+  enregistrer_([{ delete: nomDocument_('liensAdmin/' + d.cle) }]); // une seule fois
+  if (!(new Date(lien.expire).getTime() > Date.now())) throw refus_(perime); // date illisible : périmé aussi
+  const email = String(lien.email).toLowerCase();
+  if (!lireDocument_('admins/' + encodeURIComponent(email))) throw refus_('Cette adresse n’est plus administratrice.');
+  // Aussi inscrit : on ouvre sa fiche de pèlerin, avec ses droits d'admin attachés.
+  const fiches = listerCollection_('membres').filter((m) => String(m.email || '').trim().toLowerCase() === email);
+  const fiche = fiches.filter((m) => m.statut !== 'en_attente')[0] || fiches[0];
+  const uid = fiche ? fiche.id : 'admin-' + nouvelleCleDe_(email);
+  return { jeton: jetonDeConnexion_(uid, { adminEmail: email }) };
+}
+
+/** Identifiant stable pour un admin sans fiche de pèlerin. */
+function nouvelleCleDe_(texte) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'admin:' + texte)).replace(/=+$/, '').slice(0, 24);
 }
 
 /* ------------------------------------------------------------------ */
@@ -786,10 +848,6 @@ function inviter_(d) {
     sujet = 'Votre accès à l’application du pèlerinage Himmelsweg' + (prenom ? ` (${prenom})` : '');
     bouton = 'Ouvrir mon application';
     texte = [bonjour, '', `Merci de rejoindre l’équipe du pèlerinage Himmelsweg${equipe ? ` (${equipe})` : ''}, les 7, 8 et 9 mai 2027.`, '', 'Voici votre lien personnel vers l’application du pèlerinage :', lien, '', 'Ouvrez-le sur votre téléphone : l’application s’ouvre directement, sans mot de passe. Vos outils sont dans l’onglet Équipe.', 'Ajoutez-la ensuite à votre écran d’accueil : elle fonctionnera même sans réseau pendant la marche.', '', 'Ce lien est personnel : merci de ne pas le transmettre.'].concat(signature);
-  } else if (d.type === 'admin') {
-    sujet = 'Vous êtes administrateur de l’application du pèlerinage Himmelsweg';
-    bouton = 'Ouvrir l’application';
-    texte = [bonjour, '', 'Vous êtes maintenant administrateur de l’application du pèlerinage Himmelsweg : inscriptions, chapitres, notifications, site internet.', '', 'Pour vous connecter, ouvrez ce lien puis touchez « Se connecter avec Google », avec le compte Google de cette adresse : ' + email, lien].concat(signature);
   } else {
     throw refus_('Demande invalide.');
   }

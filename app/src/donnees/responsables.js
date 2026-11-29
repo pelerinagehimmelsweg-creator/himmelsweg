@@ -81,7 +81,7 @@ export function lienInscription(origine, id, de) {
 export const TYPES_INVITATION = {
   pelerin: { nom: 'Un futur pèlerin', detail: 'Il reçoit le lien du formulaire d’inscription.' },
   equipe: { nom: 'Un membre d’équipe', detail: 'Pèlerin ou non : il reçoit son lien personnel vers l’app, avec son rôle.' },
-  admin: { nom: 'Un administrateur', detail: 'Il se connecte avec le compte Google de son adresse et voit tout.' },
+  admin: { nom: 'Un administrateur', detail: 'Il reçoit par e-mail son lien de connexion et voit tout.' },
 };
 
 /** Rôles proposés pour un membre d'équipe invité. */
