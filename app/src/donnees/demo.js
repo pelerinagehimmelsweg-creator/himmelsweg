@@ -193,8 +193,8 @@ export function creerDemo() {
     async connexionGoogle() {
       choisirSession('admin-presidente');
     },
-    async demanderLienAdmin() {
-      return { ok: true, demo: true };
+    async envoyerLienAdmin() {
+      return { envoye: true, demo: true };
     },
     async connexionLienAdmin() {
       choisirSession('admin-presidente');

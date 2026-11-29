@@ -196,8 +196,8 @@ export function creerFirebase(config, urlScript, cleVapid) {
       const { jeton } = await script('connexion', { cle });
       await signInWithCustomToken(auth, jeton);
     },
-    // Admin sans Google : lien de connexion à usage unique, envoyé par le secrétariat.
-    demanderLienAdmin: (email) => script('lienAdmin', { email }),
+    // Admin sans Google : un admin lui envoie (par le secrétariat) un lien de connexion à usage unique.
+    envoyerLienAdmin: async (email, de) => script('lienAdmin', { idToken: await auth.currentUser.getIdToken(), email, de }),
     async connexionLienAdmin(cle) {
       const { jeton } = await script('connexionLienAdmin', { cle });
       await signInWithCustomToken(auth, jeton);

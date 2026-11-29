@@ -325,6 +325,19 @@ export function AdminResponsables({ donnees, session }) {
   const emails = emailsResponsables(resp);
   const monEmail = session.email?.toLowerCase();
 
+  const [envoiLien, setEnvoiLien] = useState(null);
+  const envoyerLien = async (a) => {
+    setEnvoiLien(a.id);
+    setMsg('');
+    try {
+      await donnees.envoyerLienAdmin(a.id, signataire(resp, session));
+      setMsg(`Lien de connexion envoyé à ${a.nom || a.id}, depuis secretariat@himmelsweg.fr. Il est valable 7 jours et ne sert qu’une fois.`);
+    } catch (e) {
+      setMsg(e.message);
+    }
+    setEnvoiLien(null);
+  };
+
   const retirer = async (a) => {
     if (!confirm(`Retirer ${a.nom || a.id} des administrateurs ?`)) return;
     try {
@@ -411,16 +424,26 @@ export function AdminResponsables({ donnees, session }) {
                     <br />
                     <span class="discret">{a.id}</span>
                   </span>
-                  {!protege && (
-                    <button type="button" class="lien-bouton danger" onClick={() => retirer(a)}>
-                      Retirer
-                    </button>
-                  )}
+                  <span class="actions-admin">
+                    {a.id !== monEmail && (
+                      <button type="button" class="lien-bouton" disabled={envoiLien === a.id} onClick={() => envoyerLien(a)}>
+                        {envoiLien === a.id ? 'Envoi…' : 'Envoyer un lien'}
+                      </button>
+                    )}
+                    {!protege && (
+                      <button type="button" class="lien-bouton danger" onClick={() => retirer(a)}>
+                        Retirer
+                      </button>
+                    )}
+                  </span>
                 </li>
               );
             })}
         </ul>
-        <p class="discret">Les adresses ajoutées dans la console Firebase apparaissent aussi ici.</p>
+        <p class="discret">
+          « Envoyer un lien » : l’administrateur reçoit par e-mail un lien de connexion, pour ouvrir l’app sans compte Google (valable 7 jours, une seule fois).
+          Les adresses ajoutées dans la console Firebase apparaissent aussi ici.
+        </p>
       </section>
     </>
   );

@@ -116,41 +116,43 @@ function connexionAdmin_(d) {
 }
 
 /**
- * Connexion admin sans Google : l'admin tape son adresse, reçoit (du secrétariat) un lien valable
- * une seule fois et 20 minutes. La réponse est la même que l'adresse soit admin ou non.
+ * Connexion admin sans Google : depuis l'espace admin, un admin envoie à un autre admin (par le secrétariat)
+ * un lien de connexion valable une seule fois et quelques jours.
+ * d = { idToken (admin qui envoie), email (admin qui reçoit), de (nom de l'expéditeur) }
  */
-const LIEN_ADMIN_MINUTES = 20;
+const LIEN_ADMIN_JOURS = 7;
 function lienAdmin_(d) {
+  const appelant = qui_(d.idToken);
+  if (!appelant.admin) throw refus_('Réservé aux administrateurs.');
   const email = String(d.email || '').trim().toLowerCase();
-  const reponse = { ok: true };
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 120) throw refus_('Adresse e-mail invalide.');
+  if (!lireDocument_('admins/' + encodeURIComponent(email))) throw refus_('Cette adresse n’est pas administratrice.');
   const cache = CacheService.getScriptCache();
   const cleCache = 'lien_admin_' + email;
-  if (cache.get(cleCache)) return reponse; // un lien par minute au plus
+  if (cache.get(cleCache)) throw refus_('Un lien vient déjà de partir vers cette adresse. Réessayez dans une minute.');
   cache.put(cleCache, '1', 60);
-  if (!lireDocument_('admins/' + encodeURIComponent(email))) return reponse;
   const cle = nouvelleCle_();
-  enregistrer_([ecriture_('liensAdmin/' + cle, { email, expire: new Date(Date.now() + LIEN_ADMIN_MINUTES * 60000) }, { existe: false })]);
+  enregistrer_([ecriture_('liensAdmin/' + cle, { email, par: appelant.email || '', expire: new Date(Date.now() + LIEN_ADMIN_JOURS * 86400000) }, { existe: false })]);
   const lien = `${ADRESSE_APP}/#admin=${cle}`;
+  const de = String(d.de || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 80);
   const texte = [
     'Bonjour,',
     '',
-    'Voici votre lien de connexion à l’application du pèlerinage Himmelsweg, comme administrateur :',
+    (de ? de + ' vous envoie' : 'Voici') + ' votre lien de connexion à l’application du pèlerinage Himmelsweg, comme administrateur :',
     lien,
     '',
-    `Il est valable ${LIEN_ADMIN_MINUTES} minutes et ne sert qu’une fois. Si vous êtes aussi inscrit au pèlerinage, vous retrouverez vos deux espaces, pèlerin et admin.`,
-    'Vous n’avez rien demandé ? Ignorez simplement ce message.',
+    `Il est valable ${LIEN_ADMIN_JOURS} jours et ne sert qu’une fois : ouvrez-le sur le téléphone où vous voulez utiliser l’app. Si vous êtes aussi inscrit au pèlerinage, vous retrouverez vos deux espaces, pèlerin et admin.`,
     '',
     'Le secrétariat du pèlerinage Himmelsweg',
   ].join('\n');
   envoyer_(email, 'Votre lien de connexion à l’application Himmelsweg', texte, lien, 'Me connecter');
-  return reponse;
+  return { envoye: true };
 }
 
 function connexionLienAdmin_(d) {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(d.cle || '')) throw refus_('Demande invalide.');
   const lien = lireDocument_('liensAdmin/' + d.cle);
-  const perime = 'Ce lien a expiré ou a déjà servi. Demandez-en un nouveau sur l’écran de connexion.';
+  const perime = 'Ce lien a expiré ou a déjà servi. Demandez-en un nouveau à un administrateur.';
   if (!lien || !lien.email) throw refus_(perime);
   enregistrer_([{ delete: nomDocument_('liensAdmin/' + d.cle) }]); // une seule fois
   if (!(new Date(lien.expire).getTime() > Date.now())) throw refus_(perime); // date illisible : périmé aussi
