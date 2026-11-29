@@ -17,7 +17,7 @@ npm run dev        # aperçu sur http://localhost:5173
 
 ## Ce que contient cette première version (le socle)
 
-- Connexion : lien personnel (pèlerins et équipes), compte Google (admins).
+- Connexion : lien personnel (pèlerins et équipes), lien de connexion envoyé par un admin (admins).
 - Onglets **Avant / Pendant / Après** : rubriques modifiables par les admins (liste d'affaires, horaires,
   transport, préparation spirituelle, numéros d'urgence, chants et prières, remerciements…).
   Bouton « Appeler les secours (112) » dans Pendant.
@@ -76,8 +76,10 @@ Le script Google (à venir) récupérera les inscrits HelloAsso, enverra les lie
 
 ## Espace pèlerin et espace admin
 
-Un admin se connecte avec Google, ou avec un lien reçu par e-mail : un autre admin le lui envoie depuis
-Réglages → Présidente, aumônier et admins (« Envoyer un lien », e-mail du secrétariat, valable 7 jours et une seule fois : actions `lienAdmin` et `connexionLienAdmin` du script). S'il est aussi inscrit (fiche de pèlerin à la même adresse e-mail), le script Google
+Un admin se connecte avec le lien reçu par e-mail : envoyé avec l'invitation d'admin, ou depuis
+Réglages → Présidente, aumônier et admins (« Envoyer un lien », ou « M’envoyer un lien » pour un autre appareil ; e-mail du secrétariat,
+valable 7 jours et une seule fois. L'écran de connexion ne parle plus des admins ; en secours, app.himmelsweg.fr/#/secours garde
+« Se connecter avec Google » : actions `lienAdmin` et `connexionLienAdmin` du script). S'il est aussi inscrit (fiche de pèlerin à la même adresse e-mail), le script Google
 ouvre la session de sa fiche avec ses droits d'admin attachés (`connexionAdmin`, jeton portant `adminEmail`, revérifié
 dans `admins` à chaque lecture). Un bouton **Pèlerin / Admin** en haut de l'app fait passer d'un espace à l'autre ;
 l'app rouvre le dernier espace utilisé. L'espace admin a ses onglets : Tableau, Pèlerins, Messages, Site, Réglages.

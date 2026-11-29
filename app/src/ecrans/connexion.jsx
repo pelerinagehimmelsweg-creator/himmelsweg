@@ -1,9 +1,15 @@
 import { useState } from 'preact/hooks';
 import logo from '../composants/logo.png';
 
-export function Connexion({ donnees, erreur }) {
+// Écran de connexion : seulement le lien personnel. Les admins entrent par le lien qu'un admin leur envoie.
+// Secours : app.himmelsweg.fr/#/secours garde la connexion Google (adresse à ne pas diffuser).
+export function Connexion({ donnees, erreur, secours }) {
   const [msg, setMsg] = useState('');
-  const google = () => donnees.connexionGoogle().catch((e) => setMsg(e.message));
+  const google = () =>
+    donnees
+      .connexionGoogle()
+      .then(() => history.replaceState(null, '', '#/'))
+      .catch((e) => setMsg(e.message));
 
   return (
     <div class="connexion">
@@ -14,9 +20,9 @@ export function Connexion({ donnees, erreur }) {
       {(erreur || msg) && <p class="alerte">{erreur || msg}</p>}
 
       <section class="carte">
-        <h2>Pèlerins et équipes</h2>
+        <h2>Votre lien personnel</h2>
         <p>
-          Ouvrez le <strong>lien personnel</strong> reçu par e-mail après votre inscription. L’application s’ouvre
+          Ouvrez le <strong>lien personnel</strong> reçu par e-mail. L’application s’ouvre
           directement, sans mot de passe.
         </p>
         <p class="discret">Lien perdu ? Écrivez à <a href="mailto:secretariat@himmelsweg.fr">secretariat@himmelsweg.fr</a>.</p>
@@ -39,13 +45,12 @@ export function Connexion({ donnees, erreur }) {
         </section>
       )}
 
-      {donnees.mode !== 'demo' && (
+      {secours && donnees.mode !== 'demo' && (
         <section class="carte">
-          <h2>Administrateurs</h2>
+          <h2>Connexion de secours</h2>
           <button type="button" class="bouton secondaire" onClick={google}>
             Se connecter avec Google
           </button>
-          <p class="discret">Sans compte Google ? Un autre administrateur peut vous envoyer un lien de connexion depuis l’espace admin.</p>
         </section>
       )}
     </div>

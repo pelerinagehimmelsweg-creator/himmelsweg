@@ -79,7 +79,7 @@ export function App({ donnees }) {
 
   if (session === undefined || lienEnCours) return <div class="chargement">Chargement…</div>;
   if (!session || session.refuse) {
-    return <Connexion donnees={donnees} erreur={erreurLien || session?.refuse} />;
+    return <Connexion donnees={donnees} erreur={erreurLien || session?.refuse} secours={route === '/secours'} />;
   }
 
   const deuxEspaces = !!session.estAdmin && !!session.aFiche;
