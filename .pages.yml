@@ -246,3 +246,9 @@ content:
       - name: formulaire_google
         label: Adresse du script Google des formulaires (voir google/README.md)
         type: string
+      - name: presidente
+        label: Présidente du pèlerinage (signe la lettre aux entreprises ; se règle aussi dans l'app)
+        type: string
+      - name: aumonier
+        label: Aumônier du pèlerinage (signe la lettre aux entreprises ; se règle aussi dans l'app)
+        type: string

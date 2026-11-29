@@ -67,11 +67,13 @@ function doPost(e) {
   }
   try {
     if (demande.action === 'connexion') return json_(connexion_(demande));
+    if (demande.action === 'connexionAdmin') return json_(connexionAdmin_(demande));
     if (demande.action === 'inscription') return json_(inscrire_(demande));
     if (demande.action === 'payer') return json_(payer_(demande.ref));
     if (demande.action === 'verifier') return json_(verifier_(demande.ref));
     if (demande.action === 'notifier') return json_(notifier_(demande));
     if (demande.action === 'site') return json_(site_(demande));
+    if (demande.action === 'inviter') return json_(inviter_(demande));
     if (demande.action === 'photo') return json_(photo_(demande));
     if (demande.action === 'photoTri') return json_(photoTri_(demande));
     if (demande.action === 'photoSupprimer') return json_(photoSupprimer_(demande));
@@ -95,6 +97,20 @@ function connexion_(demande) {
   const lien = lireDocument_('liens/' + demande.cle);
   if (!lien || !lien.membreId) return { erreur: 'Ce lien n’est plus valable. Demandez-en un nouveau au secrétariat.' };
   return { jeton: jetonDeConnexion_(lien.membreId) };
+}
+
+/**
+ * Un admin (connecté avec Google) qui est aussi inscrit : on ouvre la session de sa fiche de pèlerin,
+ * avec ses droits d'admin attachés (adminEmail, revérifié à chaque lecture dans la liste des admins).
+ * d = { idToken (session Google), membreId } ; la fiche doit porter la même adresse e-mail.
+ */
+function connexionAdmin_(d) {
+  const appelant = qui_(d.idToken);
+  if (!appelant.admin || !appelant.email) throw refus_('Réservé aux administrateurs.');
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(d.membreId || '')) throw refus_('Demande invalide.');
+  const m = lireDocument_('membres/' + d.membreId);
+  if (!m || String(m.email || '').trim().toLowerCase() !== appelant.email) throw refus_('Aucune fiche de pèlerin à cette adresse.');
+  return { jeton: jetonDeConnexion_(d.membreId, { adminEmail: appelant.email }) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -458,7 +474,16 @@ function qui_(idToken) {
   if (rep.getResponseCode() !== 200) throw refus_('Session expirée : rouvrez l’app et réessayez.');
   const u = (JSON.parse(rep.getContentText()).users || [])[0];
   if (!u) throw refus_('Session expirée : rouvrez l’app et réessayez.');
-  const email = u.email && u.emailVerified ? String(u.email).toLowerCase() : '';
+  let email = u.email && u.emailVerified ? String(u.email).toLowerCase() : '';
+  // Admin entré par sa fiche de pèlerin (connexionAdmin_) : l'adresse est dans le jeton, déjà vérifié ci-dessus.
+  if (!email) {
+    try {
+      let morceau = String(idToken).split('.')[1] || '';
+      while (morceau.length % 4) morceau += '=';
+      const charge = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(morceau)).getDataAsString());
+      if (charge.adminEmail) email = String(charge.adminEmail).toLowerCase();
+    } catch (err) {}
+  }
   return { uid: u.localId, email, admin: !!email && !!lireDocument_('admins/' + encodeURIComponent(email)) };
 }
 
@@ -732,6 +757,46 @@ function envoyer_(a, sujet, texte, lien, bouton) {
   GmailApp.sendEmail(a, sujet, texte, options);
 }
 
+/**
+ * Invitation envoyée par un admin depuis l'app (écran « Inviter »), au nom du secrétariat.
+ * d = { idToken, type: 'pelerin' | 'equipe' | 'admin', email, prenom, de (qui invite), equipe (rôles en clair), lien }
+ * Le lien doit mener à l'app : formulaire d'inscription, lien personnel ou page d'accueil.
+ */
+function inviter_(d) {
+  const appelant = qui_(d.idToken);
+  if (!appelant.admin) throw refus_('Réservé aux administrateurs.');
+  const email = String(d.email || '').trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 120) throw refus_('Adresse e-mail invalide.');
+  const m = /^https:\/\/[^\/?#]+(\/.*)?$/.exec(String(d.lien || ''));
+  const chemin = (m && m[1]) || '/';
+  if (!m || !/^\/(inscription\?[A-Za-z0-9=&%._~+-]*|#cle=[A-Za-z0-9_-]+|)$/.test(chemin)) throw refus_('Lien invalide.');
+  const lien = ADRESSE_APP + chemin;
+  const court = (v, n) => String(v || '').replace(/[\r\n]+/g, ' ').trim().slice(0, n);
+  const prenom = court(d.prenom, 40);
+  const de = court(d.de, 80) || 'Le secrétariat du pèlerinage';
+  const bonjour = prenom ? `Bonjour ${prenom},` : 'Bonjour,';
+  const signature = ['', 'À bientôt sur le chemin du Ciel,', de, 'Pèlerinage Himmelsweg'];
+  let sujet, texte, bouton;
+  if (d.type === 'pelerin') {
+    sujet = `${de.split(',')[0]} vous invite au pèlerinage Himmelsweg`;
+    bouton = 'Je m’inscris';
+    texte = [bonjour, '', 'Je vous invite au pèlerinage Himmelsweg : trois jours de marche et de prière en Alsace, les 7, 8 et 9 mai 2027.', '', 'Pour vous inscrire, il suffit d’ouvrir ce lien :', lien, '', 'Nous serions heureux de vous compter parmi nous.'].concat(signature);
+  } else if (d.type === 'equipe') {
+    const equipe = court(d.equipe, 120);
+    sujet = 'Votre accès à l’application du pèlerinage Himmelsweg' + (prenom ? ` (${prenom})` : '');
+    bouton = 'Ouvrir mon application';
+    texte = [bonjour, '', `Merci de rejoindre l’équipe du pèlerinage Himmelsweg${equipe ? ` (${equipe})` : ''}, les 7, 8 et 9 mai 2027.`, '', 'Voici votre lien personnel vers l’application du pèlerinage :', lien, '', 'Ouvrez-le sur votre téléphone : l’application s’ouvre directement, sans mot de passe. Vos outils sont dans l’onglet Équipe.', 'Ajoutez-la ensuite à votre écran d’accueil : elle fonctionnera même sans réseau pendant la marche.', '', 'Ce lien est personnel : merci de ne pas le transmettre.'].concat(signature);
+  } else if (d.type === 'admin') {
+    sujet = 'Vous êtes administrateur de l’application du pèlerinage Himmelsweg';
+    bouton = 'Ouvrir l’application';
+    texte = [bonjour, '', 'Vous êtes maintenant administrateur de l’application du pèlerinage Himmelsweg : inscriptions, chapitres, notifications, site internet.', '', 'Pour vous connecter, ouvrez ce lien puis touchez « Se connecter avec Google », avec le compte Google de cette adresse : ' + email, lien].concat(signature);
+  } else {
+    throw refus_('Demande invalide.');
+  }
+  envoyer_(email, sujet, texte.join('\n'), lien, bouton);
+  return { envoye: true };
+}
+
 /* ------------------------------------------------------------------ */
 /* 4. Connexion par lien personnel                                     */
 /* ------------------------------------------------------------------ */
@@ -933,18 +998,20 @@ function json_(objet) {
 }
 
 /** Jeton de connexion Firebase (« custom token ») au nom du pèlerin. Valable 1 heure, à usage de connexion. */
-function jetonDeConnexion_(uid) {
+function jetonDeConnexion_(uid, claims) {
   const sa = cleFirebase_();
   const maintenant = Math.floor(Date.now() / 1000);
+  const contenu = {
+    iss: sa.client_email,
+    sub: sa.client_email,
+    aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
+    iat: maintenant,
+    exp: maintenant + 3600,
+    uid,
+  };
+  if (claims) contenu.claims = claims;
   return jwt_(
-    {
-      iss: sa.client_email,
-      sub: sa.client_email,
-      aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
-      iat: maintenant,
-      exp: maintenant + 3600,
-      uid,
-    },
+    contenu,
     sa.private_key,
   );
 }

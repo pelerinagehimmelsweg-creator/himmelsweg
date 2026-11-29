@@ -3,8 +3,12 @@
 // Il laisse son e-mail (gardé pour les admins dans l'app) et obtient un lien personnel vers la lettre et une image à partager.
 import logo from '../assets/logo-blason.png';
 import { LIMITES } from '../lib/lettre';
+import { reglages } from '../lib/donnees';
+// Signataires de la lettre : réglés dans l'app, recopiés dans reglages.yml.
+const r = await reglages();
+const signatures = [r.presidente, r.aumonier].filter(Boolean).join('  ·  ') || 'La présidente  ·  L’aumônier';
 ---
-<section class="recommander" id="recommander">
+<section class="recommander" id="recommander" data-signatures={signatures}>
   <div class="rec-tete">
     <img class="rec-logo" src={logo.src} alt="" width="56" height="56" />
     <div>
@@ -157,7 +161,7 @@ import { LIMITES } from '../lib/lettre';
     c.stroke();
     c.fillStyle = '#7d1912';
     c.font = '700 34px Cinzel';
-    c.fillText('Sarah  ·  Abbé Molin', L / 2, sy + 60);
+    c.fillText(bloc.dataset.signatures || '', L / 2, sy + 60);
     c.fillStyle = '#6b6158';
     c.font = sans(400, 28);
     c.fillText('Présidente et aumônier du pèlerinage', L / 2, sy + 102);

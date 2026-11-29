@@ -13,7 +13,7 @@ export function AdminRecommandations({ donnees }) {
 
   return (
     <>
-      <a class="retour" href="#/moi">
+      <a class="retour" href="#/admin">
         ← Retour
       </a>
       <h1>Recommandations d’entreprises</h1>

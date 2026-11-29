@@ -5,7 +5,7 @@ import photoAccueilH from '../composants/photos/accueil-h.jpg';
 import { useAbonnement } from '../composants/base.jsx';
 import { JOURS, aujourdhui, droits, joursAvant, momentDu } from '../donnees/modele.js';
 import { lienCarte } from '../donnees/equipes.js';
-import { EditeurContenu, TexteAdmin, nouveau, textesDe } from './contenus.jsx';
+import { EditeurContenu, TexteAdmin, nouveau, textesDe, useResponsables } from './contenus.jsx';
 import { CarteInviter, Soutien } from './soutien.jsx';
 import { CarteBilan } from './bilan.jsx';
 
@@ -33,6 +33,7 @@ const A_FAIRE = [
 export function Accueil({ donnees, session }) {
   const contenus = useAbonnement((cb) => donnees.ecouterContenus(cb), [donnees], null);
   const chapitres = useAbonnement((cb) => donnees.ecouterChapitres(cb), [donnees], []);
+  const resp = useResponsables(donnees);
   const [edition, setEdition] = useState(null);
   const d = droits(session);
   // Les admins peuvent voir l'accueil tel qu'il sera pendant ou après le pèlerinage.
@@ -43,7 +44,7 @@ export function Accueil({ donnees, session }) {
 
   const chapitre = chapitres.find((c) => c.id === session.chapitre);
   const textes = (r) =>
-    textesDe(contenus, r).map((c) => <TexteAdmin key={c.id} c={c} peutModifier={d.modifierContenus} modifier={() => setEdition(c)} />);
+    textesDe(contenus, r).map((c) => <TexteAdmin key={c.id} c={c} resp={resp} peutModifier={d.modifierContenus} modifier={() => setEdition(c)} />);
   const ajouter = (r, libelle) =>
     d.modifierContenus && (
       <button type="button" class="lien-bouton" onClick={() => setEdition(nouveau(r, textesDe(contenus, r)))}>

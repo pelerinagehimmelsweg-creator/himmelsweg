@@ -51,6 +51,9 @@ const site = defineCollection({
         instagram: z.string().optional().nullable(),
         adresse: z.string(),
         formulaire_google: z.string().optional().nullable(),
+        // Signataires de la lettre aux entreprises (réglés aussi dans l'app : Présidente, aumônier et admins).
+        presidente: z.string().optional().nullable(),
+        aumonier: z.string().optional().nullable(),
       }),
       // menu.yml
       z.object({

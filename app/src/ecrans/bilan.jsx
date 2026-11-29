@@ -186,7 +186,7 @@ export function AdminBilan({ donnees }) {
 
   return (
     <>
-      <a class="retour" href="#/moi">
+      <a class="retour" href="#/admin">
         ← Retour
       </a>
       <h1>Questionnaire de fin</h1>

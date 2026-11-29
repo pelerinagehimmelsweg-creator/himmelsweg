@@ -70,7 +70,7 @@ export function AdminOrganisation({ donnees, chapitreId }) {
 
   return (
     <>
-      <a class="retour" href="#/moi">
+      <a class="retour" href="#/admin">
         ← Retour
       </a>
       <h1>Organisation</h1>

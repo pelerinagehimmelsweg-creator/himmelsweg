@@ -65,9 +65,18 @@ construction, tests des règles, puis publication de l'app et des règles. Il fa
 1. Firebase → Paramètres du projet → Comptes de service → « Générer une nouvelle clé privée » (fichier JSON).
 2. GitHub → Settings → Secrets and variables → Actions → New repository secret,
    nom `FIREBASE_SERVICE_ACCOUNT`, valeur = tout le contenu du fichier. Puis supprimer le fichier.
-3. Firestore → collection `admins` : un document par admin, identifiant = adresse Gmail en minuscules.
+3. Firestore → collection `admins` : créer **le premier** admin à la main (identifiant = adresse Gmail en minuscules).
+   Les suivants s'ajoutent dans l'app : **Messages → Inviter des personnes**, ou **Réglages → Présidente, aumônier et admins**
+   (la présidente et l'aumônier y sont désignés ; une fois désignés, eux seuls peuvent changer ce réglage).
 4. Authentication → Paramètres → Domaines autorisés : ajouter `app.himmelsweg.fr`.
 
 L'app répond alors sur https://himmelsweg-cbd26.web.app, puis sur app.himmelsweg.fr une fois le domaine relié
 (Firebase Hosting → Ajouter un domaine personnalisé, puis les lignes DNS indiquées chez IONOS).
 Le script Google (à venir) récupérera les inscrits HelloAsso, enverra les liens et ouvrira les sessions.
+
+## Espace pèlerin et espace admin
+
+Un admin se connecte avec Google. S'il est aussi inscrit (fiche de pèlerin à la même adresse e-mail), le script Google
+ouvre la session de sa fiche avec ses droits d'admin attachés (`connexionAdmin`, jeton portant `adminEmail`, revérifié
+dans `admins` à chaque lecture). Un bouton **Pèlerin / Admin** en haut de l'app fait passer d'un espace à l'autre ;
+l'app rouvre le dernier espace utilisé. L'espace admin a ses onglets : Tableau, Pèlerins, Messages, Site, Réglages.

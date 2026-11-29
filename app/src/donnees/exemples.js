@@ -101,7 +101,8 @@ export function membresExemple() {
 }
 
 export const PERSONAS = [
-  { id: 'admin-directrice', nom: 'La présidente', detail: 'Administratrice : voit et gère tout' },
+  { id: 'admin-presidente', nom: 'La présidente', detail: 'Administratrice : voit et gère tout' },
+  { id: 'admin-secretariat', nom: 'Le secrétariat', detail: 'Administrateur, sans le titre de présidente' },
   { id: 'm-F4', nom: 'Domitille', detail: 'Équipe repas' },
   { id: 'm-H4', nom: 'Damien', detail: 'Logistique : voit les fiches santé' },
   { id: 'm-H1', nom: 'Antoine', detail: 'Chef du chapitre Saint-Joseph' },
@@ -117,6 +118,7 @@ export const CONTENUS = [
     ordre: 0,
     titre: 'Le mot de l’aumônier',
     texte: 'Merci de vous être inscrit ! Dès maintenant, confions ce pèlerinage à Notre-Dame et à sainte Odile. Texte à compléter par l’aumônier.',
+    signature: 'aumonier',
   },
   {
     id: 'c-affaires',
@@ -176,6 +178,7 @@ export const CONTENUS = [
     ordre: 1,
     titre: 'Merci !',
     texte: 'Merci à chacun pour ces trois jours sur le chemin du Ciel. Texte à compléter par la présidente et l’aumônier.',
+    signature: 'les-deux',
   },
 ];
 
