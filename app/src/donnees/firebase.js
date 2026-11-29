@@ -61,6 +61,24 @@ export function creerFirebase(config, urlScript, cleVapid) {
   };
   let stopMembre = null;
 
+  // Un admin connecté avec Google qui a aussi une fiche de pèlerin (même adresse e-mail) : le script Google
+  // ouvre la session de sa fiche, avec ses droits d'admin attachés (jeton « adminEmail »). Il a alors les deux espaces.
+  let ficheTentee = false;
+  async function versSaFiche(user) {
+    if (ficheTentee || !urlScript) return false;
+    ficheTentee = true;
+    const email = user.email.toLowerCase();
+    const trouvees = [];
+    for (const e of new Set([email, user.email])) {
+      (await getDocs(query(collection(db, 'membres'), where('email', '==', e)))).forEach((d) => trouvees.push(d));
+    }
+    const fiche = trouvees.find((d) => d.data().statut !== 'en_attente') ?? trouvees[0];
+    if (!fiche) return false;
+    const { jeton } = await script('connexionAdmin', { idToken: await user.getIdToken(), membreId: fiche.id });
+    await signInWithCustomToken(auth, jeton);
+    return true;
+  }
+
   onAuthStateChanged(auth, async (user) => {
     stopMembre?.();
     stopMembre = null;
@@ -73,15 +91,30 @@ export function creerFirebase(config, urlScript, cleVapid) {
       } catch {}
       if (estAdmin) {
         installerQuestionnaire().catch(() => {});
+        try {
+          if (await versSaFiche(user)) return; // la session de sa fiche arrive juste après
+        } catch {}
         return publier({ id: user.uid, prenom: user.displayName || user.email, nom: '', email: user.email, estAdmin: true, roles: [] });
       }
       await signOut(auth);
       return publier({ refuse: `L’adresse ${user.email} n’est pas administratrice de l’app.` });
     }
-    // Participant : connecté par son lien personnel, son identifiant est celui de sa fiche.
+    // Participant : connecté par son lien personnel (ou admin entré par sa fiche), son identifiant est celui de sa fiche.
+    let adminEmail = '';
+    try {
+      adminEmail = String((await user.getIdTokenResult()).claims.adminEmail ?? '');
+      if (adminEmail && !(await getDoc(doc(db, 'admins', adminEmail))).exists()) adminEmail = '';
+    } catch {
+      adminEmail = '';
+    }
     stopMembre = onSnapshot(
       doc(db, 'membres', user.uid),
-      (d) => publier(d.exists() ? { ...d.data(), id: d.id, estAdmin: false } : { refuse: 'Fiche introuvable.' }),
+      (d) =>
+        publier(
+          d.exists()
+            ? { ...d.data(), id: d.id, estAdmin: !!adminEmail, ...(adminEmail ? { email: adminEmail, aFiche: true } : {}) }
+            : { refuse: 'Fiche introuvable.' },
+        ),
       () => publier({ refuse: 'Fiche inaccessible.' }),
     );
   });

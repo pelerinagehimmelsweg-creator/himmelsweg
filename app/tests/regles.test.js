@@ -336,3 +336,20 @@ test('les invitations ne sont vues que par les admins', async () => {
   await assertFails(getDoc(doc(intrus(), 'invitations/i1')));
   await assertSucceeds(setDoc(doc(admin(), 'config/app'), { smsAlerte: '07' }));
 });
+
+test('admin aussi inscrit : sa session de pèlerin garde ses droits d’admin, tant qu’il est dans la liste', async () => {
+  // Session ouverte par le script après Google : identifiant = sa fiche, adresse dans le jeton.
+  const sarah = () => env.authenticatedContext('pelA', { adminEmail: 'sarah@gmail.com' }).firestore();
+  await assertSucceeds(getDocs(collection(sarah(), 'membres')));
+  await assertSucceeds(sante(sarah(), 'pelB'));
+  await assertSucceeds(getDoc(doc(sarah(), 'membres/pelA')));
+  await assertSucceeds(getDoc(doc(sarah(), 'admins/sarah@gmail.com')));
+  // Une adresse qui n'est pas admin dans le jeton ne donne rien de plus qu'un pèlerin.
+  const faux = env.authenticatedContext('pelB', { adminEmail: 'inconnu@gmail.com' }).firestore();
+  await assertFails(getDocs(collection(faux, 'membres')));
+  await assertFails(sante(faux, 'pelA'));
+  // Retirée des admins : plus de droits d'admin.
+  await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore(), 'admins/sarah@gmail.com')));
+  await assertFails(getDocs(collection(sarah(), 'membres')));
+  await assertSucceeds(getDoc(doc(sarah(), 'membres/pelA')));
+});

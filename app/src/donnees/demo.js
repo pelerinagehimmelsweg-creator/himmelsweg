@@ -101,6 +101,9 @@ export function creerDemo() {
     // Deux admins fictifs : la présidente (désignée ou non) et le secrétariat.
     if (sessionId === 'admin-presidente') {
       const p = etat.responsables?.presidente;
+      // Désignée parmi les inscrits : comme dans la vraie app, elle a sa fiche de pèlerine et les droits d'admin.
+      const fiche = p?.membreId ? etat.membres.find((x) => x.id === p.membreId) : null;
+      if (fiche) return { ...fiche, email: p.email, estAdmin: true, aFiche: true };
       return { id: sessionId, prenom: p?.nom || 'La présidente', nom: '', email: p?.email || 'presidente@exemple.fr', estAdmin: true, roles: [] };
     }
     if (sessionId === 'admin-secretariat') {

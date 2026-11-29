@@ -725,7 +725,7 @@ export function EnvoiNotification({ donnees, session }) {
   const parties = programmees.filter((p) => p.envoyee).sort((a, b) => b.le.localeCompare(a.le)).slice(0, 5);
   return (
     <form class="formulaire" onSubmit={envoyer}>
-      <a class="retour" href="#/moi">
+      <a class="retour" href="#/admin/messages">
         ← Retour
       </a>
       <h1>Envoyer une notification</h1>

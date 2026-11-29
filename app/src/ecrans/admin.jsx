@@ -33,7 +33,7 @@ export function AdminInscriptions({ donnees }) {
 
   return (
     <>
-      <a class="retour" href="#/moi">
+      <a class="retour" href="#/admin">
         ← Retour
       </a>
       <h1>Inscriptions et paiements</h1>
@@ -167,7 +167,7 @@ export function AdminQuestionnaire({ donnees }) {
 
   return (
     <>
-      <a class="retour" href="#/moi">
+      <a class="retour" href="#/admin/reglages">
         ← Retour
       </a>
       <h1>Questionnaire et tarifs</h1>

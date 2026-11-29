@@ -17,6 +17,7 @@ import { AdminOrganisation } from './ecrans/organisation.jsx';
 import { EnvoiNotification, Equipe, voitEquipe } from './ecrans/equipe.jsx';
 import { Moi, ModifierMesReponses } from './ecrans/moi.jsx';
 import { AdminInviter, AdminResponsables } from './ecrans/responsables.jsx';
+import { AdminMessages, AdminReglages, AdminTableau, BoutonEspace, ONGLETS_ADMIN, espaceMemorise, memoriserEspace, ongletAdminDe } from './ecrans/espace-admin.jsx';
 import { BanniereNotification } from './composants/banniere.jsx';
 
 // Écrans chargés seulement à leur ouverture : l'éditeur du site (admins) et la carte.
@@ -53,6 +54,8 @@ export function App({ donnees }) {
   const route = useRoute();
   const enLigne = useEnLigne();
   const [erreurLien, setErreurLien] = useState('');
+  // Admin aussi inscrit : espace pèlerin ou espace admin, rouvert tel qu'il était la dernière fois.
+  const [espace, setEspace] = useState(espaceMemorise);
   const [lienEnCours, setLienEnCours] = useState(false);
   // Un chef qui a activé le partage envoie sa position tant que l'app est ouverte, quel que soit l'onglet.
   usePartagePosition(donnees, session && !session.refuse ? session : null);
@@ -79,22 +82,34 @@ export function App({ donnees }) {
     return <Connexion donnees={donnees} erreur={erreurLien || session?.refuse} />;
   }
 
-  const d = droits(session);
-  const voitDesPelerins = d.voirTousLesMembres || ['chef', 'securite'].some((r) => session.roles?.includes(r));
+  const deuxEspaces = !!session.estAdmin && !!session.aFiche;
+  const enAdmin = !!session.estAdmin && (!deuxEspaces || espace === 'admin');
+  // Dans l'espace pèlerin, l'admin voit l'app exactement comme un pèlerin.
+  const vue = session.estAdmin && !enAdmin ? { ...session, estAdmin: false } : session;
+  const changerEspace = (e) => {
+    memoriserEspace(e);
+    setEspace(e);
+    location.hash = e === 'admin' ? '#/admin' : '#/';
+  };
+
+  const d = droits(vue);
+  const voitDesPelerins = d.voirTousLesMembres || ['chef', 'securite'].some((r) => vue.roles?.includes(r));
   const [page, sous, detail] = route.split('/');
-  const onglets = [
-    { id: 'accueil', nom: 'Accueil' },
-    { id: 'infos', nom: 'Infos' },
-    { id: 'prier', nom: 'Prier' },
-    { id: 'carte', nom: 'Carte' },
-    ...(voitDesPelerins ? [{ id: 'pelerins', nom: d.voirTousLesMembres ? 'Pèlerins' : 'Chapitre' }] : []),
-    ...(voitEquipe(session) ? [{ id: 'equipe', nom: 'Équipe' }] : []),
-    { id: 'moi', nom: 'Moi' },
-  ];
-  const actif = onglets.some((o) => o.id === page) ? page : page === 'admin' && d.admin ? 'moi' : 'accueil';
+  const onglets = enAdmin
+    ? ONGLETS_ADMIN
+    : [
+        { id: 'accueil', nom: 'Accueil' },
+        { id: 'infos', nom: 'Infos' },
+        { id: 'prier', nom: 'Prier' },
+        { id: 'carte', nom: 'Carte' },
+        ...(voitDesPelerins ? [{ id: 'pelerins', nom: d.voirTousLesMembres ? 'Pèlerins' : 'Chapitre' }] : []),
+        ...(voitEquipe(vue) ? [{ id: 'equipe', nom: 'Équipe' }] : []),
+        { id: 'moi', nom: 'Moi' },
+      ];
+  const actif = enAdmin ? ongletAdminDe(page, sous) : onglets.some((o) => o.id === page) ? page : 'accueil';
 
   let contenu;
-  if (page === 'admin' && d.admin) {
+  if (page === 'admin' && enAdmin) {
     contenu =
       sous === 'questionnaire' ? (
         <AdminQuestionnaire donnees={donnees} />
@@ -107,26 +122,34 @@ export function App({ donnees }) {
       ) : sous === 'recommandations' ? (
         <AdminRecommandations donnees={donnees} />
       ) : sous === 'inviter' ? (
-        <AdminInviter donnees={donnees} session={session} type={detail} key={detail} />
+        <AdminInviter donnees={donnees} session={vue} type={detail} key={detail} />
       ) : sous === 'responsables' ? (
-        <AdminResponsables donnees={donnees} session={session} />
+        <AdminResponsables donnees={donnees} session={vue} />
       ) : sous === 'notification' ? (
-        <EnvoiNotification donnees={donnees} session={session} />
-      ) : (
+        <EnvoiNotification donnees={donnees} session={vue} />
+      ) : sous === 'inscriptions' ? (
         <AdminInscriptions donnees={donnees} />
+      ) : sous === 'messages' ? (
+        <AdminMessages />
+      ) : sous === 'reglages' ? (
+        <AdminReglages donnees={donnees} />
+      ) : (
+        <AdminTableau donnees={donnees} session={vue} />
       );
-  } else if (page === 'bilan') contenu = <Bilan donnees={donnees} session={session} />;
-  else if (page === 'inviter') contenu = <Inviter donnees={donnees} session={session} />;
+  } else if (page === 'bilan') contenu = <Bilan donnees={donnees} session={vue} />;
+  else if (page === 'inviter') contenu = <Inviter donnees={donnees} session={vue} />;
   else if (page === 'boutique' || page === 'don') contenu = <PageHelloAsso donnees={donnees} quoi={page} />;
-  else if (page === 'photos') contenu = <Photos donnees={donnees} session={session} />;
-  else if (actif === 'moi' && sous === 'modifier' && !session.estAdmin) contenu = <ModifierMesReponses donnees={donnees} session={session} />;
-  else if (actif === 'equipe') contenu = <Equipe donnees={donnees} session={session} sous={sous} detail={detail} />;
-  else if (actif === 'pelerins' && sous) contenu = <FicheMembre donnees={donnees} session={session} id={sous} />;
-  else if (actif === 'pelerins') contenu = <ListeMembres donnees={donnees} session={session} />;
-  else if (actif === 'carte') contenu = <Carte donnees={donnees} session={session} />;
-  else if (actif === 'moi') contenu = <Moi donnees={donnees} session={session} />;
-  else if (actif === 'infos' || actif === 'prier') contenu = <Rubrique donnees={donnees} session={session} rubrique={actif} ancre={sous} />;
-  else contenu = <Accueil donnees={donnees} session={session} />;
+  else if (page === 'photos') contenu = <Photos donnees={donnees} session={vue} />;
+  else if (enAdmin && page === 'moi') contenu = <AdminReglages donnees={donnees} />;
+  else if (page === 'moi' && sous === 'modifier' && !vue.estAdmin) contenu = <ModifierMesReponses donnees={donnees} session={vue} />;
+  else if (page === 'equipe' && voitEquipe(vue)) contenu = <Equipe donnees={donnees} session={vue} sous={sous} detail={detail} />;
+  else if (page === 'pelerins' && voitDesPelerins && sous) contenu = <FicheMembre donnees={donnees} session={vue} id={sous} />;
+  else if (page === 'pelerins' && voitDesPelerins) contenu = <ListeMembres donnees={donnees} session={vue} />;
+  else if (page === 'carte') contenu = <Carte donnees={donnees} session={vue} />;
+  else if (page === 'moi') contenu = <Moi donnees={donnees} session={vue} />;
+  else if (page === 'infos' || page === 'prier') contenu = <Rubrique donnees={donnees} session={vue} rubrique={page} ancre={sous} />;
+  else if (enAdmin && page !== 'accueil') contenu = <AdminTableau donnees={donnees} session={vue} />;
+  else contenu = <Accueil donnees={donnees} session={vue} />;
 
   return (
     <div class="coque">
@@ -139,20 +162,23 @@ export function App({ donnees }) {
             <span class="marque-sous">7 · 8 · 9 mai 2027</span>
           </span>
         </a>
-        {donnees.mode === 'demo' && <span class="badge-demo">Démo</span>}
+        <span class="entete-droite">
+          {deuxEspaces && <BoutonEspace espace={enAdmin ? 'admin' : 'pelerin'} changer={changerEspace} />}
+          {donnees.mode === 'demo' && <span class="badge-demo">Démo</span>}
+        </span>
       </header>
       {!enLigne && (
         <div class="hors-ligne" role="status">
           Hors ligne. Tout ce que vous avez déjà ouvert reste disponible, vos changements partiront au retour du réseau.
         </div>
       )}
-      <main class={`page${page === 'admin' && sous === 'site' ? ' large' : ''}${actif === 'carte' ? ' page-carte' : ''}`} key={session.id}>
+      <main class={`page${page === 'admin' && sous === 'site' ? ' large' : ''}${page === 'carte' ? ' page-carte' : ''}`} key={`${session.id}-${enAdmin}`}>
         {contenu}
       </main>
       <nav class="onglets" aria-label="Navigation">
         {onglets.map((o) => (
           <a key={o.id} href={`#/${o.id}`} aria-current={o.id === actif ? 'page' : undefined}>
-            <Icone nom={o.id} />
+            <Icone nom={o.icone ?? o.id} />
             <span>{o.nom}</span>
           </a>
         ))}

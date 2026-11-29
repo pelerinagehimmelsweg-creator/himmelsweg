@@ -124,7 +124,7 @@ export function AdminSite({ donnees }) {
   if (etat.erreur)
     return (
       <>
-        <a class="retour" href="#/moi">
+        <a class="retour" href="#/admin">
           ← Retour
         </a>
         <h1>Site internet</h1>
@@ -214,7 +214,7 @@ export function AdminSite({ donnees }) {
 
   return (
     <>
-      <a class="retour" href="#/moi">
+      <a class="retour" href="#/admin">
         ← Retour
       </a>
       <h1>Site internet</h1>

@@ -1,0 +1,172 @@
+// Espace admin : ses onglets (Tableau de bord, Pèlerins, Messages, Site, Réglages) et le bouton
+// qui fait passer de l'espace pèlerin à l'espace admin pour les admins aussi inscrits.
+import { useAbonnement } from '../composants/base.jsx';
+import { LIENS } from '../donnees/modele.js';
+import { RESPONSABLES, titreDe } from '../donnees/responsables.js';
+import { useResponsables } from './contenus.jsx';
+import { ActiverNotifications, ReglageAlerte } from './equipe.jsx';
+import { ReglageInvitation, ReglageSoutien } from './soutien.jsx';
+
+const CLE_ESPACE = 'himmelsweg-espace';
+
+/** L'espace ouvert la dernière fois ('pelerin' ou 'admin'), gardé sur ce téléphone. */
+export function espaceMemorise() {
+  try {
+    return localStorage.getItem(CLE_ESPACE) === 'pelerin' ? 'pelerin' : 'admin';
+  } catch {
+    return 'admin';
+  }
+}
+export function memoriserEspace(e) {
+  try {
+    localStorage.setItem(CLE_ESPACE, e);
+  } catch {}
+}
+
+export const ONGLETS_ADMIN = [
+  { id: 'admin', nom: 'Tableau', icone: 'tableau' },
+  { id: 'pelerins', nom: 'Pèlerins', icone: 'pelerins' },
+  { id: 'admin/messages', nom: 'Messages', icone: 'messages' },
+  { id: 'admin/site', nom: 'Site', icone: 'site' },
+  { id: 'admin/reglages', nom: 'Réglages', icone: 'reglages' },
+];
+
+/** Onglet admin actif d'après l'adresse (#/admin/inscriptions → Tableau, #/admin/inviter → Messages…). */
+export function ongletAdminDe(page, sous) {
+  if (page === 'pelerins' || page === 'equipe' || (page === 'admin' && sous === 'organisation')) return 'pelerins';
+  if (page === 'admin' && ['messages', 'notification', 'inviter', 'recommandations'].includes(sous)) return 'admin/messages';
+  if (['infos', 'prier'].includes(page)) return 'admin/messages';
+  if (page === 'admin' && sous === 'site') return 'admin/site';
+  if (page === 'moi' || (page === 'admin' && ['reglages', 'responsables', 'questionnaire'].includes(sous))) return 'admin/reglages';
+  return 'admin';
+}
+
+/** Bouton en haut de l'app : Espace pèlerin ⇄ Espace admin. */
+export function BoutonEspace({ espace, changer }) {
+  const vers = espace === 'admin' ? 'pelerin' : 'admin';
+  return (
+    <button type="button" class={`bouton-espace ${espace}`} onClick={() => changer(vers)} aria-label={`Passer à l’espace ${vers === 'admin' ? 'admin' : 'pèlerin'}`}>
+      <span class={espace === 'pelerin' ? 'actif' : ''}>Pèlerin</span>
+      <span class={espace === 'admin' ? 'actif' : ''}>Admin</span>
+    </button>
+  );
+}
+
+function Tuile({ href, titre, texte, compte }) {
+  return (
+    <a class="tuile" href={href}>
+      <strong>
+        {titre}
+        {compte ? <span class="compte-tuile">{compte}</span> : null}
+      </strong>
+      <span>{texte}</span>
+    </a>
+  );
+}
+
+export function AdminTableau({ donnees, session }) {
+  const dossiers = useAbonnement((cb) => donnees.ecouterDossiers(cb), [donnees], []);
+  const alertes = useAbonnement((cb) => donnees.ecouterAlertes(cb), [donnees], []);
+  const resp = useResponsables(donnees);
+  const regle = (d) => ['paye', 'gratuit', 'valide_main'].includes(d.statut);
+  const personnes = (f) => dossiers.filter(f).reduce((s, d) => s + (d.membres?.length ?? 0), 0);
+  const montant = dossiers.filter(regle).reduce((s, d) => s + (d.montant ?? 0), 0);
+  const attente = dossiers.filter((d) => d.statut === 'en_attente').length;
+  const ouvertes = alertes.filter((a) => !a.traitee).length;
+  const titre = titreDe(resp, session.email);
+
+  return (
+    <>
+      <h1>Tableau de bord</h1>
+      <p class="discret">
+        {`${session.prenom ?? ''} ${session.nom ?? ''}`.trim()}
+        {titre ? ` · ${RESPONSABLES[titre].libelle} du pèlerinage` : ' · Administrateur'}
+      </p>
+      {ouvertes > 0 && (
+        <a class="encart alerte-encart" href="#/equipe/alertes">
+          {ouvertes} alerte{ouvertes > 1 ? 's' : ''} accident en cours
+        </a>
+      )}
+      <div class="chiffres">
+        <div>
+          <strong>{personnes(regle)}</strong>
+          <span>inscrits confirmés</span>
+        </div>
+        <div>
+          <strong>{attente}</strong>
+          <span>paiement{attente > 1 ? 's' : ''} en attente</span>
+        </div>
+        <div>
+          <strong>{(montant / 100).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} €</strong>
+          <span>reçus</span>
+        </div>
+      </div>
+      <h2>Inscriptions</h2>
+      <div class="tuiles">
+        <Tuile href="#/admin/inscriptions" titre="Inscriptions et paiements" texte="Dossiers, relances, chèques et espèces" compte={attente} />
+        <Tuile href="#/admin/organisation" titre="Chapitres et équipes" texte="Répartir les pèlerins, valider les chefs" />
+        <Tuile href="#/equipe" titre="Outils des équipes" texte="Repas, logistique, parcours, discussions" />
+      </div>
+      <h2>Pendant et après</h2>
+      <div class="tuiles">
+        <Tuile href="#/carte" titre="Carte" texte="Parcours, repères, position des chefs" />
+        <Tuile href="#/photos" titre="Photos à trier" texte="Garder ou écarter les photos déposées" />
+        <Tuile href="#/admin/bilan" titre="Questionnaire de fin" texte="Réponses et témoignages" />
+        <Tuile href="#/accueil" titre="Accueil des pèlerins" texte="Ce que voit un pèlerin, avant, pendant, après" />
+      </div>
+    </>
+  );
+}
+
+export function AdminMessages() {
+  return (
+    <>
+      <h1>Messages</h1>
+      <div class="tuiles">
+        <Tuile href="#/admin/notification" titre="Envoyer une notification" texte="À tous, à un chapitre ou à une équipe" />
+        <Tuile href="#/admin/inviter" titre="Inviter des personnes" texte="Futur pèlerin, membre d’équipe, administrateur" />
+        <Tuile href="#/admin/recommandations" titre="Recommandations d’entreprises" texte="Laissées sur himmelsweg.fr" />
+      </div>
+      <h2>Textes de l’app</h2>
+      <div class="tuiles">
+        <Tuile href="#/accueil" titre="Accueil" texte="Mot de l’aumônier ou de la présidente, merci" />
+        <Tuile href="#/infos" titre="Infos" texte="Affaires, horaires, transport" />
+        <Tuile href="#/prier" titre="Prier" texte="Chants et prières" />
+      </div>
+    </>
+  );
+}
+
+export function AdminReglages({ donnees }) {
+  return (
+    <>
+      <h1>Réglages</h1>
+      <div class="tuiles">
+        <a class="tuile" href="#/admin/responsables">
+          <strong>Présidente, aumônier et admins</strong>
+          <span>Qui signe, qui administre</span>
+        </a>
+        <a class="tuile" href="#/admin/questionnaire">
+          <strong>Questionnaire et tarifs</strong>
+          <span>Formulaire d’inscription, ouverture</span>
+        </a>
+      </div>
+      <ActiverNotifications donnees={donnees} />
+      <ReglageAlerte donnees={donnees} />
+      <ReglageSoutien donnees={donnees} />
+      <ReglageInvitation donnees={donnees} />
+      <section class="carte">
+        <h2>Ancien éditeur du site</h2>
+        <p class="discret">Pages CMS reste disponible si besoin.</p>
+        <a class="lien-bouton" href={LIENS.editeurSite} target="_blank" rel="noopener">
+          Ouvrir Pages CMS
+        </a>
+      </section>
+      <div class="actions">
+        <button type="button" class="bouton secondaire" onClick={() => donnees.deconnexion()}>
+          {donnees.mode === 'demo' ? 'Changer de personne' : 'Se déconnecter'}
+        </button>
+      </div>
+    </>
+  );
+}

@@ -559,3 +559,17 @@ label.formulaire textarea { display: block; width: 100%; margin-top: .25rem; pad
 .responsable-nom { font-family: var(--titre); font-size: 1.15rem; color: var(--encre); margin-bottom: .2rem; }
 .signature-texte { margin: .6rem 0 0; text-align: right; font-style: italic; color: var(--gris); }
 .notif-android > span, .notif-ios span { white-space: pre-line; }
+
+/* Bouton Espace pèlerin / Espace admin (admins aussi inscrits) */
+.entete-droite { display: flex; align-items: center; gap: .5rem; }
+.bouton-espace { display: inline-flex; padding: 3px; border: 1.5px solid var(--rouge); border-radius: 99px; background: var(--blanc); cursor: pointer; }
+.bouton-espace span { padding: .2rem .65rem; border-radius: 99px; font-size: .85rem; font-weight: 700; color: var(--rouge); }
+.bouton-espace span.actif { background: var(--rouge); color: #fff; }
+.bouton-espace:focus-visible { outline: 3px solid #e9a99f; }
+.compte-tuile { display: inline-block !important; margin-left: .4rem; min-width: 1.4rem; padding: 0 .35rem; border-radius: 99px; background: var(--rouge); color: #fff !important; font-size: .78rem !important; text-align: center; vertical-align: .1em; }
+@media (max-width: 480px) {
+  .entete:has(.bouton-espace) { gap: .5rem; padding-left: .75rem; padding-right: .75rem; }
+  .entete:has(.bouton-espace) .marque-sous { display: none; }
+  .entete:has(.bouton-espace) .marque img { width: 34px; height: 34px; }
+  .bouton-espace span { padding: .2rem .5rem; font-size: .8rem; }
+}

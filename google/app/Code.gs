@@ -67,6 +67,7 @@ function doPost(e) {
   }
   try {
     if (demande.action === 'connexion') return json_(connexion_(demande));
+    if (demande.action === 'connexionAdmin') return json_(connexionAdmin_(demande));
     if (demande.action === 'inscription') return json_(inscrire_(demande));
     if (demande.action === 'payer') return json_(payer_(demande.ref));
     if (demande.action === 'verifier') return json_(verifier_(demande.ref));
@@ -96,6 +97,20 @@ function connexion_(demande) {
   const lien = lireDocument_('liens/' + demande.cle);
   if (!lien || !lien.membreId) return { erreur: 'Ce lien n’est plus valable. Demandez-en un nouveau au secrétariat.' };
   return { jeton: jetonDeConnexion_(lien.membreId) };
+}
+
+/**
+ * Un admin (connecté avec Google) qui est aussi inscrit : on ouvre la session de sa fiche de pèlerin,
+ * avec ses droits d'admin attachés (adminEmail, revérifié à chaque lecture dans la liste des admins).
+ * d = { idToken (session Google), membreId } ; la fiche doit porter la même adresse e-mail.
+ */
+function connexionAdmin_(d) {
+  const appelant = qui_(d.idToken);
+  if (!appelant.admin || !appelant.email) throw refus_('Réservé aux administrateurs.');
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(d.membreId || '')) throw refus_('Demande invalide.');
+  const m = lireDocument_('membres/' + d.membreId);
+  if (!m || String(m.email || '').trim().toLowerCase() !== appelant.email) throw refus_('Aucune fiche de pèlerin à cette adresse.');
+  return { jeton: jetonDeConnexion_(d.membreId, { adminEmail: appelant.email }) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -459,7 +474,16 @@ function qui_(idToken) {
   if (rep.getResponseCode() !== 200) throw refus_('Session expirée : rouvrez l’app et réessayez.');
   const u = (JSON.parse(rep.getContentText()).users || [])[0];
   if (!u) throw refus_('Session expirée : rouvrez l’app et réessayez.');
-  const email = u.email && u.emailVerified ? String(u.email).toLowerCase() : '';
+  let email = u.email && u.emailVerified ? String(u.email).toLowerCase() : '';
+  // Admin entré par sa fiche de pèlerin (connexionAdmin_) : l'adresse est dans le jeton, déjà vérifié ci-dessus.
+  if (!email) {
+    try {
+      let morceau = String(idToken).split('.')[1] || '';
+      while (morceau.length % 4) morceau += '=';
+      const charge = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(morceau)).getDataAsString());
+      if (charge.adminEmail) email = String(charge.adminEmail).toLowerCase();
+    } catch (err) {}
+  }
   return { uid: u.localId, email, admin: !!email && !!lireDocument_('admins/' + encodeURIComponent(email)) };
 }
 
@@ -974,18 +998,20 @@ function json_(objet) {
 }
 
 /** Jeton de connexion Firebase (« custom token ») au nom du pèlerin. Valable 1 heure, à usage de connexion. */
-function jetonDeConnexion_(uid) {
+function jetonDeConnexion_(uid, claims) {
   const sa = cleFirebase_();
   const maintenant = Math.floor(Date.now() / 1000);
+  const contenu = {
+    iss: sa.client_email,
+    sub: sa.client_email,
+    aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
+    iat: maintenant,
+    exp: maintenant + 3600,
+    uid,
+  };
+  if (claims) contenu.claims = claims;
   return jwt_(
-    {
-      iss: sa.client_email,
-      sub: sa.client_email,
-      aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
-      iat: maintenant,
-      exp: maintenant + 3600,
-      uid,
-    },
+    contenu,
     sa.private_key,
   );
 }

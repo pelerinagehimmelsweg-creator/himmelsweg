@@ -185,6 +185,7 @@ function charger({ proprietes = {}, base = {}, paye = () => false, maintenant, s
       Charset: { UTF_8: 'UTF-8' },
       base64Encode: (x) => Buffer.from(x, 'utf8').toString('base64'),
       base64Decode: (x) => [...Buffer.from(x, 'base64')],
+      base64DecodeWebSafe: (x) => [...Buffer.from(x, 'base64url')],
       newBlob: (octets, type, nom) => ({ octets, type, nom, getDataAsString: () => Buffer.from(octets).toString('utf8') }),
       formatDate: (d, _tz, fmt) => {
         const p = Object.fromEntries(
@@ -750,4 +751,32 @@ test('invitation par un admin : e-mail du secrétariat, lien vers l’app seulem
   s.appeler({ ...inv, type: 'admin', email: 'nouvel.admin@gmail.com', lien: 'https://app.himmelsweg.fr/' });
   assert.match(s.emails[2][2], /Se connecter avec Google.*nouvel\.admin@gmail\.com/);
   assert.ok(!/tu |toi/.test(s.emails.map((e) => e[2]).join(' ')));
+});
+
+test('admin aussi inscrit : Google ouvre la session de sa fiche, avec ses droits d’admin', () => {
+  const sessions = {
+    ...SESSIONS,
+    'jeton-sarah': { localId: 'google-sarah', email: 'Sarah@gmail.com', emailVerified: true },
+  };
+  const base = { ...EQUIPE, 'admins/sarah@gmail.com': { nom: 'Sarah' }, 'membres/pel1': { ...EQUIPE['membres/pel1'], email: 'sarah@gmail.com' } };
+  const s = charger({ base, sessions });
+  // Pas admin, ou fiche à une autre adresse : refus.
+  assert.match(s.appeler({ action: 'connexionAdmin', idToken: 'jeton-pel1', membreId: 'pel1' }).erreur, /administrateurs/);
+  assert.match(s.appeler({ action: 'connexionAdmin', idToken: 'jeton-sarah', membreId: 'secu' }).erreur, /Aucune fiche/);
+  assert.ok(s.appeler({ action: 'connexionAdmin', idToken: 'jeton-sarah', membreId: '../admins' }).erreur);
+  const ok = s.appeler({ action: 'connexionAdmin', idToken: 'jeton-sarah', membreId: 'pel1' });
+  const contenu = JSON.parse(Buffer.from(ok.jeton.split('.')[1], 'base64url'));
+  assert.equal(contenu.uid, 'pel1');
+  assert.deepEqual(contenu.claims, { adminEmail: 'sarah@gmail.com' });
+
+  // Avec cette session (sans e-mail Google, adresse dans le jeton), le script la reconnaît comme admin.
+  const idToken = ['x', Buffer.from(JSON.stringify({ user_id: 'pel1', adminEmail: 'sarah@gmail.com' })).toString('base64url'), 'y'].join('.');
+  const s2 = charger({ base, sessions: { ...sessions, [idToken]: { localId: 'pel1' } } });
+  const r = s2.appeler({ action: 'notifier', idToken, cible: 'tous', titre: 'Départ', texte: 'À 8 h' });
+  assert.ok(!r.erreur, r.erreur);
+  // Admin retiré de la liste : plus aucun droit, même avec le jeton.
+  const sansAdmin = { ...base };
+  delete sansAdmin['admins/sarah@gmail.com'];
+  const s3 = charger({ base: sansAdmin, sessions: { ...sessions, [idToken]: { localId: 'pel1' } } });
+  assert.match(s3.appeler({ action: 'notifier', idToken, cible: 'tous', titre: 'x', texte: 'y' }).erreur, /administrateurs/);
 });

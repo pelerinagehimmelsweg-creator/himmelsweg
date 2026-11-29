@@ -2,9 +2,9 @@ import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import { useAbonnement } from '../composants/base.jsx';
 import { ChampQuestion } from '../composants/champs.jsx';
-import { ActiverNotifications, ReglageAlerte } from './equipe.jsx';
-import { CarteInviter, ReglageInvitation, ReglageSoutien, Soutien } from './soutien.jsx';
-import { LIENS, droits, nomRole } from '../donnees/modele.js';
+import { ActiverNotifications } from './equipe.jsx';
+import { CarteInviter, Soutien } from './soutien.jsx';
+import { droits, nomRole } from '../donnees/modele.js';
 import { RESPONSABLES, titreDe } from '../donnees/responsables.js';
 import { useResponsables } from './contenus.jsx';
 import { enTexte, erreursPersonne, estVisible, questionsTriees, reponsesDe, versFiche } from '../donnees/questionnaire.js';
@@ -50,60 +50,6 @@ export function Moi({ donnees, session }) {
       )}
 
       <ActiverNotifications donnees={donnees} />
-
-      {d.admin && (
-        <section class="carte">
-          <h2>Administration</h2>
-          <div class="actions">
-            <a class="bouton" href="#/admin/inscriptions">
-              Inscriptions et paiements
-            </a>
-            <a class="bouton secondaire" href="#/admin/inviter">
-              Inviter des personnes
-            </a>
-            <a class="bouton secondaire" href="#/admin/responsables">
-              Présidente, aumônier et admins
-            </a>
-            <a class="bouton secondaire" href="#/admin/organisation">
-              Chapitres et équipes
-            </a>
-            <a class="bouton secondaire" href="#/admin/questionnaire">
-              Questionnaire et tarifs
-            </a>
-            <a class="bouton secondaire" href="#/admin/notification">
-              Envoyer une notification
-            </a>
-            <a class="bouton secondaire" href="#/photos">
-              Trier les photos
-            </a>
-            <a class="bouton secondaire" href="#/admin/bilan">
-              Questionnaire de fin
-            </a>
-            <a class="bouton secondaire" href="#/admin/recommandations">
-              Recommandations d’entreprises
-            </a>
-          </div>
-        </section>
-      )}
-
-      {d.admin && <ReglageAlerte donnees={donnees} />}
-      {d.admin && <ReglageSoutien donnees={donnees} />}
-      {d.admin && <ReglageInvitation donnees={donnees} />}
-
-      {d.admin && (
-        <section class="carte">
-          <h2>Site internet</h2>
-          <p>Les textes et photos de himmelsweg.fr se modifient ici, de préférence sur un ordinateur.</p>
-          <div class="actions">
-            <a class="bouton secondaire" href="#/admin/site">
-              Modifier le site
-            </a>
-            <a class="lien-bouton" href={LIENS.editeurSite} target="_blank" rel="noopener">
-              Ancien éditeur (Pages CMS)
-            </a>
-          </div>
-        </section>
-      )}
 
       {!session.estAdmin && prive && !prive.refuse && (
         <section class="carte">

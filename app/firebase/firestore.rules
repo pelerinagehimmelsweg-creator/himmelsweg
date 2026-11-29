@@ -14,10 +14,16 @@ service cloud.firestore {
 
     function connecte() { return request.auth != null; }
 
+    // Admin : soit connecté avec Google (adresse vérifiée), soit entré par sa fiche de pèlerin après Google
+    // (jeton du script Google portant « adminEmail »). Dans les deux cas l'adresse doit être dans « admins ».
+    function adresseAdmin() {
+      return request.auth.token.get('adminEmail', '') != ''
+        ? request.auth.token.adminEmail.lower()
+        : (request.auth.token.get('email_verified', false) == true ? request.auth.token.email.lower() : '');
+    }
     function estAdmin() {
-      return connecte()
-        && request.auth.token.email_verified == true
-        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()));
+      return connecte() && adresseAdmin() != ''
+        && exists(/databases/$(database)/documents/admins/$(adresseAdmin()));
     }
 
     function moi() { return get(/databases/$(database)/documents/membres/$(request.auth.uid)).data; }
@@ -28,7 +34,7 @@ service cloud.firestore {
 
     // Présidente et aumônier (config/responsables) : désignés par un admin. Une fois désignés,
     // eux seuls peuvent changer ce réglage. « emails » liste leurs adresses en minuscules.
-    function monEmail() { return request.auth.token.email.lower(); }
+    function monEmail() { return adresseAdmin(); }
     function refResponsables() { return /databases/$(database)/documents/config/responsables; }
     function emailsResponsables() {
       return exists(refResponsables()) ? get(refResponsables()).data.get('emails', []) : [];
@@ -47,7 +53,7 @@ service cloud.firestore {
     // Chacun peut vérifier sa propre adresse ; les admins voient la liste et invitent d'autres admins.
     // On ne retire ni soi-même, ni la présidente ou l'aumônier ; seuls eux changent le titre « responsable ».
     match /admins/{email} {
-      allow get: if connecte() && (monEmail() == email || estAdmin());
+      allow get: if connecte() && (adresseAdmin() == email || estAdmin());
       allow list: if estAdmin();
       allow create: if estAdmin()
         && request.resource.data.keys().hasOnly(['nom', 'responsable', 'par', 'le'])

@@ -28,9 +28,9 @@ export function signataire(resp, session) {
   return `${session?.prenom ?? ''} ${session?.nom ?? ''}`.trim();
 }
 
-function Retour() {
+function Retour({ vers }) {
   return (
-    <a class="retour" href="#/moi">
+    <a class="retour" href={vers}>
       ← Retour
     </a>
   );
@@ -125,7 +125,7 @@ export function AdminInviter({ donnees, session, type: typeDepart }) {
 
   return (
     <>
-      <Retour />
+      <Retour vers="#/admin/messages" />
       <h1>Inviter des personnes</h1>
       <p class="discret">L’invitation part par e-mail au nom du secrétariat, et vous obtenez aussi un lien à envoyer vous-même.</p>
 
@@ -352,7 +352,7 @@ export function AdminResponsables({ donnees, session }) {
 
   return (
     <>
-      <Retour />
+      <Retour vers="#/admin/reglages" />
       <h1>Présidente, aumônier et admins</h1>
       {msg && <p class="info">{msg}</p>}
       <p class="discret">
