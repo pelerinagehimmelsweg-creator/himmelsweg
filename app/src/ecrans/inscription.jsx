@@ -429,6 +429,17 @@ function Merci({ donnees, ref_ }) {
 
   if (erreur) return <p class="alerte">{erreur}</p>;
   if (!etat) return <p class="discret">Vérification du paiement…</p>;
+  if (etat.statut === 'a_valider') {
+    return (
+      <section class="carte">
+        <h1>Inscription bien reçue</h1>
+        <p>
+          Merci ! L’inscription de <strong>{etat.noms.join(', ')}</strong> est enregistrée. Comme elle est gratuite, le
+          secrétariat la confirme d’abord : chaque personne recevra ensuite par e-mail son lien personnel vers l’application.
+        </p>
+      </section>
+    );
+  }
   if (etat.statut === 'en_attente') {
     return (
       <section class="carte">

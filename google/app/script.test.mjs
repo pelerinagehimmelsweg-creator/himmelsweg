@@ -378,14 +378,43 @@ test('paiement reçu : fiches inscrites et un lien par personne, une seule fois'
   assert.equal(s.emails.length, 2);
 });
 
-test('tarif à 0 € : inscription confirmée tout de suite, sans HelloAsso', () => {
+test('tarif à 0 € : sans HelloAsso, et aucun lien tant qu’un admin n’a pas confirmé', () => {
   const s = charger({ base: BASE_DEPART });
   const pretre = { ...structuredClone(ADULTE), tarif: 'religieux' };
   const r = s.appeler({ action: 'inscription', personnes: [pretre], payeur: PAYEUR, reglement: true });
   assert.equal(r.gratuit, true);
+  assert.equal(r.aValider, true);
   assert.equal(s.intentions.length, 0);
-  assert.equal(s.lire(`dossiers/${r.ref}`).statut, 'gratuit');
+  const d = s.lire(`dossiers/${r.ref}`);
+  assert.equal(d.statut, 'a_valider');
+  assert.equal(s.lire(`membres/${d.membres[0]}`).statut, 'en_attente');
+  s.suivre();
+  assert.equal(s.emails.length, 0); // ni lien, ni relance de paiement
+  assert.equal(s.appeler({ action: 'verifier', ref: r.ref }).statut, 'a_valider');
+  // L'admin confirme (comme « Valider à la main ») : le suivi envoie le lien.
+  s.ecrire(`dossiers/${r.ref}`, { ...d, statut: 'valide_main', mode: 'Gratuit (tarif religieux)' });
+  s.suivre();
   assert.equal(s.emails.length, 1);
+  assert.equal(s.lire(`membres/${d.membres[0]}`).statut, 'inscrit');
+});
+
+test('pas plus de 5 inscriptions par heure avec la même adresse', () => {
+  const s = charger({ base: BASE_DEPART });
+  for (let i = 0; i < 5; i++) assert.ok(s.appeler({ action: 'inscription', personnes: [ADULTE], payeur: PAYEUR, reglement: true }).ref);
+  const r = s.appeler({ action: 'inscription', personnes: [ADULTE], payeur: PAYEUR, reglement: true });
+  assert.match(r.erreur, /Réessayez dans une heure/);
+  const autre = s.appeler({ action: 'inscription', personnes: [ADULTE], payeur: { ...PAYEUR, email: 'autre@exemple.fr' }, reglement: true });
+  assert.ok(autre.ref);
+});
+
+test('lien personnel : refusé après la fin du pèlerinage et de ses suites', () => {
+  const base = { 'liens/CleValable_1234567890': { membreId: 'i-987654' } };
+  const avant = charger({ base, maintenant: () => Date.parse('2027-12-15T10:00:00Z') });
+  assert.ok(avant.appeler({ action: 'connexion', cle: 'CleValable_1234567890' }).jeton);
+  const apres = charger({ base, maintenant: () => Date.parse('2028-02-01T10:00:00Z') });
+  const r = apres.appeler({ action: 'connexion', cle: 'CleValable_1234567890' });
+  assert.equal(r.jeton, undefined);
+  assert.match(r.erreur, /n’est plus valable/);
 });
 
 test('relances après 3 puis 10 jours, puis plus rien', () => {

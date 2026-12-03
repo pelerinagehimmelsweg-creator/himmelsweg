@@ -171,6 +171,7 @@ export const CONDITIONS = [
 
 export const STATUTS_DOSSIER = {
   en_attente: 'En attente de paiement',
+  a_valider: 'Gratuit, à confirmer',
   paye: 'Payé sur HelloAsso',
   gratuit: 'Gratuit',
   valide_main: 'Validé à la main',

@@ -296,7 +296,7 @@ export function creerDemo() {
           chapitre: null,
           roles: ['pelerin'],
           inscritLe: new Date().toISOString().slice(0, 10),
-          statut: total === 0 ? 'inscrit' : 'en_attente',
+          statut: 'en_attente',
           tarif: p.tarif,
           dossier: ref,
           ...(etat.membres.some((m) => m.id === invite) ? { invitePar: invite } : {}),
@@ -309,19 +309,18 @@ export function creerDemo() {
       etat.dossiers.push({
         id: ref,
         cree: new Date().toISOString(),
-        statut: total === 0 ? 'gratuit' : 'en_attente',
+        statut: total === 0 ? 'a_valider' : 'en_attente',
         montant: total,
         don: donOk,
         payeur: { ...payeur, email: payeur.email.toLowerCase() },
         membres: ids,
         noms,
         relances: 0,
-        liensEnvoyes: total === 0,
+        liensEnvoyes: false,
         ...(etat.membres.some((m) => m.id === invite) ? { invitePar: invite } : {}),
       });
-      if (total === 0) compterInvites(ref);
       sauver();
-      if (total === 0) return { ref, gratuit: true };
+      if (total === 0) return { ref, gratuit: true, aValider: true };
       return { ref, redirectUrl: `/inscription/demo-paiement?demo&ref=${ref}` };
     },
     async etatInscription(ref) {
