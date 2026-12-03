@@ -4,7 +4,7 @@ import { useAbonnement } from '../composants/base.jsx';
 import { droits } from '../donnees/modele.js';
 import { FILS, UNITES, filsDe, lienCarte, lienSms, listeDeCourses } from '../donnees/equipes.js';
 import { MARQUEUR_PRENOM, MODELES_NOTIFICATION, notificationAffichee, personnaliser, quandNotification } from '../donnees/notifications.js';
-import { Banniere, useAffiche } from '../composants/banniere.jsx';
+import { Banniere } from '../composants/banniere.jsx';
 import { useResponsables } from './contenus.jsx';
 import { SIGNATURES, texteSignature, titreDe } from '../donnees/responsables.js';
 
@@ -928,7 +928,6 @@ function ApercuNotification({ n, vue }) {
 }
 
 function ApercuAndroid({ n }) {
-  const image = useAffiche(n);
   return (
     <div class="ecran-apercu" style={{ backgroundImage: `url(${n.image})` }}>
       <div class="notif-android">
@@ -940,7 +939,7 @@ function ApercuAndroid({ n }) {
           {n.symbole} {n.titre}
         </strong>
         <span>{n.texte}</span>
-        <div class="na-photo" style={{ backgroundImage: `url(${image})` }} />
+        <div class="na-photo" style={{ backgroundImage: `url(${n.image})` }} />
         {n.lien !== '/#/' && (
           <div class="na-actions">
             <span>{n.bouton}</span>
