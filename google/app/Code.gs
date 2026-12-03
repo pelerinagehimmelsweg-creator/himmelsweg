@@ -11,6 +11,8 @@
  *  4. quand quelqu'un ouvre son lien, il vérifie la clé et ouvre sa session dans l'app ;
  *  5. il enregistre sur GitHub les modifications du site faites dans l'app (écran « Site » des admins) ;
  *  6. il range dans le Drive les photos déposées par les pèlerins (dossier « Himmelsweg – photos du pèlerinage »).
+ *  7. il recopie toutes les 15 minutes inscrits, chapitres, équipes et paiements dans un Google Sheets privé du Drive
+ *     (dossier « Himmelsweg – inscriptions »).
  *
  * Réglages : Paramètres du projet → Propriétés du script (jamais dans le code ni dans un chat).
  *   HELLOASSO_CLIENT_ID, HELLOASSO_CLIENT_SECRET : clé API HelloAsso
@@ -50,6 +52,7 @@ function installer() {
   ScriptApp.newTrigger('suivre').timeBased().everyMinutes(15).create();
   jetonGoogle_(); // vérifie la clé Firebase
   jetonHelloAsso_(); // vérifie la clé HelloAsso
+  Logger.log('Tableur du Drive : ' + majTableur()); // crée le Google Sheets (et demande l'accès à Sheets)
   Logger.log('Installation terminée. Paiements et relances suivis toutes les 15 minutes.');
   Logger.log('Alias Gmail ' + EXPEDITEUR + (GmailApp.getAliases().indexOf(EXPEDITEUR) === -1 ? ' INTROUVABLE : les e-mails partiront de l’adresse Gmail.' : ' trouvé.'));
 }
@@ -429,6 +432,11 @@ function suivre() {
   } catch (err) {
     console.error('Questionnaire de fin : ' + err.message);
   }
+  try {
+    majTableur();
+  } catch (err) {
+    console.error('Tableur du Drive : ' + err.message);
+  }
   const maintenant = Date.now();
   listerCollection_('dossiers').forEach((dossier) => {
     const ref = dossier.id;
@@ -677,6 +685,277 @@ function requeteGroupe_(collection) {
   return JSON.parse(rep.getContentText())
     .filter((r) => r.document)
     .map((r) => ({ chemin: r.document.name.split('/documents/')[1], valeurs: depuisChamps(r.document.fields || {}) }));
+}
+
+/* ------------------------------------------------------------------ */
+/* Tableur du Drive : inscriptions, chapitres, équipes, paiements      */
+/* ------------------------------------------------------------------ */
+
+const TABLEUR_NOM = 'Himmelsweg 2027 – inscriptions et équipes';
+const TABLEUR_DOSSIER = 'Himmelsweg – inscriptions';
+// Promesse de la page « Données personnelles » : tout est effacé au plus tard le 31 mars 2028.
+const TABLEUR_EFFACER_LE = '2028-03-31T00:00:00+02:00';
+const STATUTS_MEMBRE_ = { inscrit: 'Inscrit', en_attente: 'En attente', annule: 'Annulé' };
+const STATUTS_DOSSIER_ = { en_attente: 'En attente de paiement', a_valider: 'Gratuit, à confirmer', paye: 'Payé sur HelloAsso', gratuit: 'Gratuit', valide_main: 'Validé à la main', annule: 'Annulé' };
+const NOMS_GROUPES_ = { H: 'Hommes', F: 'Femmes' };
+
+/**
+ * Recopie dans un Google Sheets du Drive (privé) les inscrits, les chapitres, les équipes et les paiements.
+ * Appelé toutes les 15 minutes par suivre() ; se lance aussi à la main dans l'éditeur.
+ * Le tableur est réécrit en entier : les modifications faites dedans sont perdues, on modifie dans l'app.
+ */
+function majTableur() {
+  const props = PropertiesService.getScriptProperties();
+  if (Date.now() >= Date.parse(TABLEUR_EFFACER_LE)) {
+    const id = props.getProperty('TABLEUR_ID');
+    if (id) {
+      try {
+        DriveApp.getFileById(id).setTrashed(true);
+      } catch (e) {
+        // déjà supprimé
+      }
+      props.deleteProperty('TABLEUR_ID');
+    }
+    return null;
+  }
+  const membres = listerCollection_('membres');
+  const prives = {};
+  requeteGroupe_('prive').forEach((d) => {
+    const m = d.chemin.split('/');
+    if (m[0] === 'membres' && m[2] === 'prive' && m[3] === 'fiche') prives[m[1]] = d.valeurs;
+  });
+  const onglets = ongletsTableur({
+    membres,
+    prives,
+    chapitres: listerCollection_('chapitres'),
+    dossiers: listerCollection_('dossiers'),
+    questions: listerCollection_('questions'),
+    admins: listerCollection_('admins'),
+    date: (iso) => (iso ? Utilities.formatDate(new Date(iso), 'Europe/Paris', 'dd/MM/yyyy HH:mm') : ''),
+  });
+  // Rien n'a changé depuis la dernière fois : on ne touche pas au tableur.
+  const empreinte = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(onglets)));
+  const classeur = classeurTableur_();
+  if (props.getProperty('TABLEUR_EMPREINTE') === empreinte && props.getProperty('TABLEUR_ID') === classeur.getId()) return classeur.getUrl();
+  ecrireTableur_(classeur, onglets, Utilities.formatDate(new Date(), 'Europe/Paris', 'dd/MM/yyyy à HH:mm'));
+  props.setProperty('TABLEUR_EMPREINTE', empreinte);
+  Logger.log('Tableur à jour : ' + classeur.getUrl());
+  return classeur.getUrl();
+}
+
+/** Le classeur, créé au premier usage dans le dossier « Himmelsweg – inscriptions », jamais partagé. */
+function classeurTableur_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('TABLEUR_ID');
+  if (id) {
+    try {
+      if (!DriveApp.getFileById(id).isTrashed()) return SpreadsheetApp.openById(id);
+    } catch (e) {
+      // supprimé : on le recrée
+    }
+  }
+  const classeur = SpreadsheetApp.create(TABLEUR_NOM);
+  const dossiers = DriveApp.getFoldersByName(TABLEUR_DOSSIER);
+  const dossier = dossiers.hasNext() ? dossiers.next() : DriveApp.createFolder(TABLEUR_DOSSIER);
+  const fichier = DriveApp.getFileById(classeur.getId());
+  fichier.moveTo(dossier);
+  fichier.setDescription('Mis à jour automatiquement par l’app Himmelsweg. Données personnelles : ne pas partager. Effacé le 31 mars 2028 au plus tard.');
+  props.setProperty('TABLEUR_ID', classeur.getId());
+  props.deleteProperty('TABLEUR_EMPREINTE');
+  return classeur;
+}
+
+function ecrireTableur_(classeur, onglets, maj) {
+  onglets[0].lignes.unshift(['Mis à jour le ' + maj, '']);
+  onglets.forEach((o, i) => {
+    let f = classeur.getSheetByName(o.nom);
+    if (!f) f = classeur.insertSheet(o.nom, i);
+    if (f.getFilter()) f.getFilter().remove();
+    f.getBandings().forEach((b) => b.remove());
+    f.clear();
+    if (f.getFrozenRows()) f.setFrozenRows(0);
+    const largeur = o.entetes.length;
+    const valeurs = [o.entetes].concat(o.lignes.map((l) => l.map(celluleTableur)));
+    f.getRange(1, 1, valeurs.length, largeur).setValues(valeurs).setVerticalAlignment('top');
+    f.getRange(1, 1, 1, largeur).setFontWeight('bold').setFontColor('#ffffff').setBackground('#8a1f18');
+    f.setFrozenRows(1);
+    if (o.lignes.length && o.nom !== onglets[0].nom) {
+      f.getRange(1, 1, valeurs.length, largeur).createFilter();
+      f.getRange(1, 1, valeurs.length, largeur).applyRowBanding(SpreadsheetApp.BandingTheme.LIGHT_GREY, true, false);
+    }
+    if (o.sensible) f.setTabColor('#b32d24');
+    f.autoResizeColumns(1, largeur);
+    for (let c = 1; c <= largeur; c++) if (f.getColumnWidth(c) > 320) f.setColumnWidth(c, 320);
+    f.getRange(1, 1, valeurs.length, largeur).setWrap(true);
+  });
+  const noms = onglets.map((o) => o.nom);
+  classeur.getSheets().forEach((f) => {
+    if (noms.indexOf(f.getName()) === -1) classeur.deleteSheet(f);
+  });
+  classeur.setActiveSheet(classeur.getSheetByName(noms[0]));
+}
+
+/** Texte saisi par les pèlerins : jamais pris pour une formule ni pour un nombre (garde le 0 des téléphones). */
+function celluleTableur(v) {
+  if (typeof v !== 'string') return v;
+  return /^[=+\-@]|^\d[\d\s./]*$/.test(v) ? "'" + v : v;
+}
+
+/** Les onglets du tableur (fonction sans Google, testée par script.test.mjs). */
+function ongletsTableur(d) {
+  const nomComplet = (m) => [m.nom || '', m.prenom || ''];
+  const chapitres = {};
+  (d.chapitres || []).forEach((c) => (chapitres[c.id] = c));
+  const nomChapitre = (m) => (m.chapitre && chapitres[m.chapitre] ? chapitres[m.chapitre].nom : '');
+  const texte = (v) => {
+    if (estVide(v)) return '';
+    if (v === true) return 'Oui';
+    if (v === false) return 'Non';
+    if (Array.isArray(v)) return v.join(', ');
+    return typeof v === 'object' ? '' : String(v);
+  };
+  const dateFr = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : texte(iso));
+  const euros = (centimes) => Math.round(Number(centimes) || 0) / 100;
+  const parNom = (a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr') || (a.prenom || '').localeCompare(b.prenom || '', 'fr');
+  const roles = { pelerin: 'Pèlerin', repas: 'Repas', logistique: 'Logistique', chef: 'Chef de chapitre', securite: 'Adjoint sécurité' };
+
+  // Les inscriptions annulées ne figurent que dans l'onglet des paiements.
+  const membres = (d.membres || []).filter((m) => m.statut !== 'annule').sort(
+    (a, b) => String(a.groupe || '').localeCompare(String(b.groupe || '')) || parNom(a, b),
+  );
+  const questions = questionsTriees(d.questions || []).filter(
+    (q) => q.type !== 'info' && q.type !== 'signature' && CHAMPS_FICHE.indexOf(q.id) === -1,
+  );
+  const ouvertes = questions.filter((q) => q.visibilite !== 'sensible');
+  const sensibles = questions.filter((q) => q.visibilite === 'sensible');
+
+  const pelerins = {
+    nom: 'Pèlerins',
+    entetes: ['Nom', 'Prénom', 'Groupe', 'Âge', 'Date de naissance', 'E-mail', 'Téléphone', 'Chapitre', 'Rôles', 'Statut', 'Tarif', 'Inscrit le']
+      .concat(ouvertes.map((q) => q.libelle || q.id)),
+    lignes: membres.map((m) =>
+      nomComplet(m)
+        .concat([
+          NOMS_GROUPES_[m.groupe] || '',
+          ageAu(m.dateNaissance) == null ? '' : ageAu(m.dateNaissance),
+          dateFr(m.dateNaissance),
+          m.email || '',
+          m.tel || '',
+          nomChapitre(m),
+          (m.roles || []).filter((r) => r !== 'pelerin').map((r) => roles[r] || r).join(', '),
+          STATUTS_MEMBRE_[m.statut] || texte(m.statut),
+          texte(m.tarif),
+          dateFr(m.inscritLe),
+        ])
+        .concat(ouvertes.map((q) => texte((m.reponses || {})[q.id]))),
+    ),
+  };
+
+  // Chapitres : chef, adjoint sécurité puis pèlerins ; ceux qui n'ont pas encore de chapitre à la fin.
+  const rang = (m) => ((m.roles || []).indexOf('chef') !== -1 ? 0 : (m.roles || []).indexOf('securite') !== -1 ? 1 : 2);
+  const listeChapitres = (d.chapitres || []).slice().sort(
+    (a, b) => String(a.groupe || '').localeCompare(String(b.groupe || '')) || String(a.nom || '').localeCompare(String(b.nom || ''), 'fr'),
+  );
+  const lignesChapitres = [];
+  const ligneChapitre = (nom, groupe, m) =>
+    [nom, NOMS_GROUPES_[groupe] || '', ['Chef de chapitre', 'Adjoint sécurité', 'Pèlerin'][rang(m)]].concat(nomComplet(m), [
+      ageAu(m.dateNaissance) == null ? '' : ageAu(m.dateNaissance),
+      m.tel || '',
+    ]);
+  listeChapitres.forEach((c) => {
+    membres
+      .filter((m) => m.chapitre === c.id)
+      .sort((a, b) => rang(a) - rang(b) || parNom(a, b))
+      .forEach((m) => lignesChapitres.push(ligneChapitre(c.nom || '', c.groupe || m.groupe, m)));
+  });
+  membres
+    .filter((m) => !m.chapitre || !chapitres[m.chapitre])
+    .forEach((m) => lignesChapitres.push(ligneChapitre('Sans chapitre', m.groupe, m)));
+
+  // Équipes : rôles donnés dans l'app, puis volontaires déclarés à l'inscription.
+  const equipes = [
+    ['Repas', (m) => (m.roles || []).indexOf('repas') !== -1],
+    ['Logistique', (m) => (m.roles || []).indexOf('logistique') !== -1],
+    ['Chefs de chapitre', (m) => (m.roles || []).indexOf('chef') !== -1],
+    ['Adjoints sécurité', (m) => (m.roles || []).indexOf('securite') !== -1],
+    ['Volontaires chef de chapitre', (m) => m.volontaireChef === true && (m.roles || []).indexOf('chef') === -1],
+    ['Volontaires logistique', (m) => (m.reponses || {}).aideLogistique === 'Oui' && (m.roles || []).indexOf('logistique') === -1],
+    ['Chorale', (m) => (m.reponses || {}).chorale === 'Oui'],
+  ];
+  const lignesEquipes = [];
+  equipes.forEach(([nom, dedans]) =>
+    membres.filter(dedans).forEach((m) => lignesEquipes.push([nom].concat(nomComplet(m), [NOMS_GROUPES_[m.groupe] || '', m.tel || '', m.email || '', nomChapitre(m)]))),
+  );
+  (d.admins || [])
+    .slice()
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)))
+    .forEach((a) => {
+      const fonction = a.responsable === 'presidente' ? 'Présidente' : a.responsable === 'aumonier' ? 'Aumônier' : '';
+      lignesEquipes.push(['Administrateurs', (a.nom || '') + (fonction ? ' (' + fonction + ')' : ''), '', '', '', a.id, '']);
+    });
+
+  const dossiers = (d.dossiers || []).slice().sort((a, b) => String(a.cree || '').localeCompare(String(b.cree || '')));
+  const paiements = {
+    nom: 'Paiements',
+    entetes: ['Date', 'Payeur', 'E-mail', 'Téléphone', 'Personnes', 'Noms', 'Montant total (€)', 'dont don (€)', 'Statut', 'Relances', 'Référence'],
+    lignes: dossiers.map((x) => {
+      const p = x.payeur || {};
+      return [
+        d.date(x.cree),
+        ((p.prenom || '') + ' ' + (p.nom || '')).trim(),
+        p.email || '',
+        p.tel || '',
+        (x.membres || []).length,
+        (x.noms || []).join(', '),
+        euros(x.montant),
+        euros(x.don),
+        STATUTS_DOSSIER_[x.statut] || texte(x.statut),
+        x.relances || 0,
+        x.id,
+      ];
+    }),
+  };
+
+  const sante = {
+    nom: 'Santé et urgences',
+    sensible: true,
+    entetes: ['Nom', 'Prénom', 'Groupe', 'Âge', 'Chapitre', 'Téléphone'].concat(sensibles.map((q) => q.libelle || q.id)),
+    lignes: membres.map((m) =>
+      nomComplet(m)
+        .concat([NOMS_GROUPES_[m.groupe] || '', ageAu(m.dateNaissance) == null ? '' : ageAu(m.dateNaissance), nomChapitre(m), m.tel || ''])
+        .concat(sensibles.map((q) => texte((d.prives[m.id] || {})[q.id]))),
+    ),
+  };
+
+  // Résumé : les chiffres, et les règles du tableur.
+  const confirmes = membres.filter((m) => m.statut === 'inscrit');
+  const compte = (liste, g) => liste.filter((m) => m.groupe === g).length;
+  const resume = {
+    nom: 'Résumé',
+    entetes: ['Himmelsweg 2027', 'Nombre'],
+    lignes: [
+      ['Inscrits confirmés', confirmes.length],
+      ['   dont hommes', compte(confirmes, 'H')],
+      ['   dont femmes', compte(confirmes, 'F')],
+      ['En attente (paiement ou confirmation)', membres.filter((m) => m.statut === 'en_attente').length],
+      ['Chapitres', listeChapitres.length],
+      ['Pèlerins sans chapitre', membres.filter((m) => !m.chapitre || !chapitres[m.chapitre]).length],
+      ['Total payé (€)', euros(dossiers.filter((x) => ['paye', 'valide_main'].indexOf(x.statut) !== -1).reduce((s, x) => s + (Number(x.montant) || 0), 0))],
+      ['', ''],
+      ['Ce tableur se met à jour tout seul toutes les 15 minutes depuis l’app.', ''],
+      ['Toute modification faite ici sera effacée : modifiez dans l’app.', ''],
+      ['Données personnelles, dont la santé : ne pas partager ce fichier ni le télécharger sur un ordinateur partagé.', ''],
+      ['Il sera supprimé au plus tard le 31 mars 2028 (page « Données personnelles » de l’app).', ''],
+    ],
+  };
+  return [
+    resume,
+    pelerins,
+    { nom: 'Chapitres', entetes: ['Chapitre', 'Groupe', 'Fonction', 'Nom', 'Prénom', 'Âge', 'Téléphone'], lignes: lignesChapitres },
+    { nom: 'Équipes', entetes: ['Équipe', 'Nom', 'Prénom', 'Groupe', 'Téléphone', 'E-mail', 'Chapitre'], lignes: lignesEquipes },
+    paiements,
+    sante,
+  ];
 }
 
 /* ------------------------------------------------------------------ */

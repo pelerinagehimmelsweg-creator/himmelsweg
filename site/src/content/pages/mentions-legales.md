@@ -21,9 +21,9 @@ GitHub Pages, GitHub Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107
 
 **Qui les voit.** Les responsables du pèlerinage (présidente, aumônier, administrateurs), l'équipe logistique et, pour son seul chapitre, l'adjoint sécurité. L'équipe repas ne voit que le nombre de repas par régime, sans aucun nom. Rien n'est vendu ni transmis à des tiers.
 
-**Où.** Les données de l'application sont hébergées par Google Firebase (Google Ireland Ltd) ; les paiements, dons et achats sont traités par HelloAsso ; les e-mails partent d'un compte Google du pèlerinage.
+**Où.** Les données de l'application sont hébergées par Google Firebase (Google Ireland Ltd) ; les paiements, dons et achats sont traités par HelloAsso ; les e-mails partent d'un compte Google du pèlerinage. Une copie des inscriptions, des chapitres et des équipes est tenue à jour dans un tableur privé du Google Drive de ce même compte, jamais partagé, pour l'organisation et en secours de l'application.
 
-**Combien de temps.** Votre lien personnel cesse de fonctionner le 31 janvier 2028. Les fiches, et en particulier les informations de santé, sont effacées au plus tard le 31 mars 2028. Les justificatifs de paiement sont gardés le temps exigé par la loi.
+**Combien de temps.** Votre lien personnel cesse de fonctionner le 31 janvier 2028. Les fiches, et en particulier les informations de santé, sont effacées au plus tard le 31 mars 2028, tableur du Drive compris. Les justificatifs de paiement sont gardés le temps exigé par la loi.
 
 **Vos droits.** Vous pouvez consulter et corriger vos réponses dans l'application (onglet Moi), et demander l'accès, la rectification ou l'effacement de vos données en écrivant à secretariat@himmelsweg.fr. En cas de difficulté, vous pouvez vous adresser à la CNIL (cnil.fr).
 
