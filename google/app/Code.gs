@@ -94,8 +94,12 @@ function refus_(message, details) {
   return e;
 }
 
+// Les liens personnels des pèlerins servent jusqu'à la fin du pèlerinage et de ses suites (photos, questionnaire).
+// Après cette date, un e-mail transféré ou retrouvé n'ouvre plus la fiche (ni ses données de santé).
+const LIENS_JUSQU_A = '2028-01-31T23:59:59+01:00';
 function connexion_(demande) {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(demande.cle || '')) return { erreur: 'Demande invalide.' };
+  if (Date.now() > new Date(LIENS_JUSQU_A).getTime()) return { erreur: 'Le pèlerinage est terminé : ce lien n’est plus valable. Pour une nouvelle édition, inscrivez-vous à nouveau.' };
   const lien = lireDocument_('liens/' + demande.cle);
   if (!lien || !lien.membreId) return { erreur: 'Ce lien n’est plus valable. Demandez-en un nouveau au secrétariat.' };
   return { jeton: jetonDeConnexion_(lien.membreId) };
@@ -201,6 +205,7 @@ function inscrire_(d) {
     throw refus_('Coordonnées de la personne qui paie incomplètes.');
   }
   if (d.reglement !== true) throw refus_('Le règlement doit être accepté.');
+  freinerAdresse_(emailPayeur);
   const erreurs = personnes.map((p) => erreursPersonne(questions, { groupe: p.groupe, tarif: p.tarif, reponses: p.reponses || {} }, config.tarifs));
   if (erreurs.some((e) => Object.keys(e).length)) throw refus_('Certaines réponses sont incomplètes.', erreurs);
 
@@ -221,7 +226,8 @@ function inscrire_(d) {
       chapitre: null,
       roles: ['pelerin'],
       inscritLe: aujourdhui,
-      statut: total === 0 ? 'inscrit' : 'en_attente',
+      // Toujours en attente : payée sur HelloAsso, ou confirmée par un admin si elle est gratuite.
+      statut: 'en_attente',
       tarif: p.tarif,
       dossier: ref,
     });
@@ -238,7 +244,8 @@ function inscrire_(d) {
   });
   const dossier = {
     cree: new Date(),
-    statut: total === 0 ? 'gratuit' : 'en_attente',
+    // Gratuit (tarif religieux…) : n'importe qui peut cocher ce tarif, donc un admin confirme avant l'envoi des liens.
+    statut: total === 0 ? 'a_valider' : 'en_attente',
     montant: total,
     don,
     payeur: { prenom: String(payeur.prenom).trim(), nom: String(payeur.nom).trim(), email: emailPayeur, tel: String(payeur.tel || '').trim() },
@@ -251,11 +258,17 @@ function inscrire_(d) {
   ecritures.unshift(ecriture_('dossiers/' + ref, dossier, { existe: false }));
   enregistrer_(ecritures);
 
-  if (total === 0) {
-    envoyerLiensDuDossier_(ref);
-    return { ref, gratuit: true };
-  }
+  if (total === 0) return { ref, gratuit: true, aValider: true };
   return { ref, redirectUrl: nouveauPaiement_(ref, dossier) };
+}
+
+/** Pas plus de 5 inscriptions par heure avec la même adresse de payeur (robots, doubles clics). */
+function freinerAdresse_(email) {
+  const cache = CacheService.getScriptCache();
+  const cle = 'inscriptions_' + Utilities.base64EncodeWebSafe(email).slice(0, 200);
+  const n = Number(cache.get(cle) || 0);
+  if (n >= 5) throw refus_('Plusieurs inscriptions viennent d’être faites avec cette adresse. Réessayez dans une heure, ou écrivez à ' + EXPEDITEUR + '.');
+  cache.put(cle, String(n + 1), 3600);
 }
 
 /** Pas plus de 30 inscriptions en 10 minutes (protection contre les robots). */
@@ -350,7 +363,7 @@ function etatPaiement_(ref, dossier) {
   }
   const etat = { statut: dossier.statut, montant: dossier.montant, noms: dossier.noms || [] };
   // Pour la page de bienvenue : combien de pèlerins sont inscrits en tout (sans aucun nom).
-  if (dossier.statut !== 'en_attente') etat.inscrits = listerCollection_('membres').filter((m) => m.statut === 'inscrit').length;
+  if (['en_attente', 'a_valider'].indexOf(dossier.statut) === -1) etat.inscrits = listerCollection_('membres').filter((m) => m.statut === 'inscrit').length;
   return etat;
 }
 

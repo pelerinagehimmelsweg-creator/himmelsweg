@@ -174,7 +174,7 @@ a.encart { text-decoration: none; }
 .dossiers .carte p { margin: .3rem 0 0; }
 .dossier-tete { display: flex; justify-content: space-between; gap: .6rem; align-items: baseline; }
 .statut-paye, .statut-gratuit, .statut-valide_main { background: #e3f1e4; color: var(--vert); }
-.etiquette.attente, .statut-en_attente { background: #fbe3df; color: var(--rouge-fonce); }
+.etiquette.attente, .statut-en_attente, .statut-a_valider { background: #fbe3df; color: var(--rouge-fonce); }
 .valider { display: flex; align-items: center; gap: .5rem; margin-top: .6rem; font-size: .95rem; }
 .valider select { min-height: 40px; padding: .3rem .5rem; border: 1px solid #cfc5ad; border-radius: 8px; background: var(--blanc); }
 

@@ -14,11 +14,12 @@ export function AdminInscriptions({ donnees }) {
   if (dossiers === null) return <p class="discret">Chargement…</p>;
   const temps = (d) => new Date(d.cree?.seconds ? d.cree.seconds * 1000 : d.cree ?? 0).getTime();
   const tries = [...dossiers].sort((a, b) => temps(b) - temps(a));
-  const liste = tries.filter((d) => !filtre || (filtre === 'regle' ? d.statut !== 'en_attente' && d.statut !== 'annule' : d.statut === filtre));
   const somme = (f) => dossiers.filter(f).reduce((s, d) => s + (d.montant ?? 0), 0);
   const personnes = (f) => dossiers.filter(f).reduce((s, d) => s + (d.membres?.length ?? 0), 0);
   const attente = (d) => d.statut === 'en_attente';
+  const aValider = (d) => d.statut === 'a_valider';
   const regle = (d) => ['paye', 'gratuit', 'valide_main'].includes(d.statut);
+  const liste = tries.filter((d) => !filtre || (filtre === 'regle' ? regle(d) : d.statut === filtre));
 
   const valider = async (d, mode) => {
     if (!mode) return;
@@ -46,6 +47,12 @@ export function AdminInscriptions({ donnees }) {
           <strong>{personnes(attente)}</strong>
           <span>en attente</span>
         </div>
+        {dossiers.some(aValider) && (
+          <div>
+            <strong>{personnes(aValider)}</strong>
+            <span>gratuits à confirmer</span>
+          </div>
+        )}
         <div>
           <strong>{euros(somme(regle))}</strong>
           <span>reçus</span>
@@ -53,7 +60,8 @@ export function AdminInscriptions({ donnees }) {
       </div>
       <p class="discret">
         Les inscriptions non payées reçoivent un rappel par e-mail après 3 jours, puis après 10 jours. Un paiement par chèque ou
-        en espèces se valide ici : les liens vers l’app partent alors automatiquement.
+        en espèces se valide ici : les liens vers l’app partent alors automatiquement. Une inscription gratuite (prêtre, religieux)
+        attend votre confirmation avant que ses liens partent : vérifiez qu’elle est bien attendue.
       </p>
       {msg && (
         <p class="info" role="status">
@@ -63,6 +71,7 @@ export function AdminInscriptions({ donnees }) {
       <div class="filtres">
         <select value={filtre} onChange={(e) => setFiltre(e.currentTarget.value)} aria-label="Filtre">
           <option value="en_attente">En attente de paiement ({dossiers.filter(attente).length})</option>
+          <option value="a_valider">Gratuites à confirmer ({dossiers.filter(aValider).length})</option>
           <option value="regle">Réglées ({dossiers.filter(regle).length})</option>
           <option value="annule">Annulées ({dossiers.filter((d) => d.statut === 'annule').length})</option>
           <option value="">Toutes ({dossiers.length})</option>
@@ -97,6 +106,11 @@ export function AdminInscriptions({ donnees }) {
                 }}
               >
                 Annuler l’inscription
+              </button>
+            )}
+            {aValider(d) && (
+              <button type="button" class="bouton" onClick={() => valider(d, 'Gratuit (tarif religieux)')}>
+                Confirmer l’inscription gratuite
               </button>
             )}
             {attente(d) && (

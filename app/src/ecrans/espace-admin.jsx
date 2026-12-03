@@ -72,6 +72,7 @@ export function AdminTableau({ donnees, session }) {
   const personnes = (f) => dossiers.filter(f).reduce((s, d) => s + (d.membres?.length ?? 0), 0);
   const montant = dossiers.filter(regle).reduce((s, d) => s + (d.montant ?? 0), 0);
   const attente = dossiers.filter((d) => d.statut === 'en_attente').length;
+  const aValider = dossiers.filter((d) => d.statut === 'a_valider').length;
   const ouvertes = alertes.filter((a) => !a.traitee).length;
   const titre = titreDe(resp, session.email);
 
@@ -82,6 +83,11 @@ export function AdminTableau({ donnees, session }) {
         {`${session.prenom ?? ''} ${session.nom ?? ''}`.trim()}
         {titre ? ` · ${RESPONSABLES[titre].libelle} du pèlerinage` : ' · Administrateur'}
       </p>
+      {aValider > 0 && (
+        <a class="encart" href="#/admin/inscriptions">
+          {aValider} inscription{aValider > 1 ? 's' : ''} gratuite{aValider > 1 ? 's' : ''} à confirmer
+        </a>
+      )}
       {ouvertes > 0 && (
         <a class="encart alerte-encart" href="#/equipe/alertes">
           {ouvertes} alerte{ouvertes > 1 ? 's' : ''} accident en cours
