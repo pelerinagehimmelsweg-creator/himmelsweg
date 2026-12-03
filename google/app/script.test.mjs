@@ -62,8 +62,60 @@ function charger({ proprietes = {}, base = {}, paye = () => false, maintenant, s
       return dossiers.get(id);
     },
     getFileById: (id) => fichiers.get(id),
+    getFoldersByName: (n) => {
+      const l = [...dossiers.values()].filter((d) => d.nom === n);
+      return { hasNext: () => l.length > 0, next: () => l.shift() };
+    },
     Access: { ANYONE_WITH_LINK: 'ANYONE_WITH_LINK', PRIVATE: 'PRIVATE' },
     Permission: { VIEW: 'VIEW', NONE: 'NONE' },
+  };
+  // Faux Google Sheets : on garde les valeurs écrites dans chaque onglet.
+  const classeurs = new Map();
+  const nouvelleFeuille = (nom) => {
+    const f = { nom, valeurs: [], gele: 0, filtre: null, couleur: null };
+    const plage = { setValues: (v) => ((f.valeurs = v), plage), createFilter: () => (f.filtre = true), applyRowBanding: () => plage };
+    ['setVerticalAlignment', 'setFontWeight', 'setFontColor', 'setBackground', 'setWrap'].forEach((k) => (plage[k] = () => plage));
+    Object.assign(f, {
+      getName: () => f.nom,
+      getFilter: () => (f.filtre ? { remove: () => (f.filtre = null) } : null),
+      getBandings: () => [],
+      clear: () => (f.valeurs = []),
+      getFrozenRows: () => f.gele,
+      setFrozenRows: (n) => (f.gele = n),
+      getRange: () => plage,
+      setTabColor: (c) => (f.couleur = c),
+      autoResizeColumns: () => {},
+      getColumnWidth: () => 100,
+      setColumnWidth: () => {},
+    });
+    return f;
+  };
+  const sheets = {
+    BandingTheme: { LIGHT_GREY: 'gris' },
+    create: (nom) => {
+      const id = 'classeur-' + ++numero;
+      const feuilles = [nouvelleFeuille('Feuille 1')];
+      const c = {
+        nom, feuilles, ecritures: 0,
+        getId: () => id,
+        getUrl: () => 'https://docs.google.com/spreadsheets/d/' + id,
+        getSheetByName: (n) => feuilles.find((f) => f.nom === n) ?? null,
+        insertSheet: (n, i) => {
+          c.ecritures++;
+          const f = nouvelleFeuille(n);
+          feuilles.splice(i, 0, f);
+          return f;
+        },
+        getSheets: () => feuilles.slice(),
+        deleteSheet: (f) => feuilles.splice(feuilles.indexOf(f), 1),
+        setActiveSheet: () => {},
+      };
+      classeurs.set(id, c);
+      const f = { dossier: null, corbeille: false, getId: () => id, isTrashed: () => f.corbeille, setTrashed: (v) => (f.corbeille = v), setDescription: (t) => (f.description = t), moveTo: (d) => (f.dossier = d.getId()) };
+      fichiers.set(id, f);
+      return c;
+    },
+    openById: (id) => classeurs.get(id),
   };
   const b64ws = (x) => Buffer.from(x).toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
   const rep = (code, corps) => ({ code, corps: typeof corps === 'string' ? corps : JSON.stringify(corps) });
@@ -172,6 +224,7 @@ function charger({ proprietes = {}, base = {}, paye = () => false, maintenant, s
         getProperty: (k) => props[k] ?? null,
         setProperty: (k, v) => (props[k] = v),
         getProperties: () => ({ ...props }),
+        deleteProperty: (k) => delete props[k],
       }),
     },
     CacheService: { getScriptCache: () => ({ get: (k) => cache[k] ?? null, put: (k, v) => (cache[k] = v) }) },
@@ -197,6 +250,7 @@ function charger({ proprietes = {}, base = {}, paye = () => false, maintenant, s
       },
     },
     DriveApp: drive,
+    SpreadsheetApp: sheets,
     UrlFetchApp: {
       fetch: (url, opts = {}) => {
         appels.push({ url, opts });
@@ -223,13 +277,13 @@ function charger({ proprietes = {}, base = {}, paye = () => false, maintenant, s
     };
   }
   vm.createContext(ctx);
-  vm.runInContext(CODE + '\n;this.__ = { enChamps, depuisChamps, doPost, suivre };', ctx);
+  vm.runInContext(CODE + '\n;this.__ = { enChamps, depuisChamps, doPost, suivre, majTableur, celluleTableur };', ctx);
   const s = ctx.__;
   const ecrire = (chemin, valeurs) => docs.set(chemin, s.enChamps(valeurs));
   for (const [k, v] of Object.entries(base)) ecrire(k, v);
   const lire = (chemin) => (docs.has(chemin) ? JSON.parse(JSON.stringify(s.depuisChamps(docs.get(chemin)))) : null);
   const appeler = (demande) => JSON.parse(s.doPost({ postData: { contents: JSON.stringify(demande) } }).texte);
-  return { ...s, appels, emails, intentions, envoisFcm, props, docs, ecrire, lire, appeler, github, commits, fichiers, dossiers };
+  return { ...s, classeurs, appels, emails, intentions, envoisFcm, props, docs, ecrire, lire, appeler, github, commits, fichiers, dossiers };
 }
 
 /** Base avec le questionnaire et les tarifs de départ. */
@@ -857,4 +911,73 @@ test('connexion admin par e-mail : lien envoyé depuis l’espace admin, une seu
   // Lien expiré : refusé.
   s.ecrire('liensAdmin/CleExpiree_1234567890', { email: 'abbe@exemple.fr', expire: new Date(Date.now() - 1000).toISOString() });
   assert.match(s.appeler({ action: 'connexionLienAdmin', cle: 'CleExpiree_1234567890' }).erreur, /expiré/);
+});
+
+test('tableur du Drive : inscrits, chapitres, équipes, paiements et santé à part, réécrit seulement si ça change', () => {
+  const s = charger({ base: BASE_DEPART });
+  s.ecrire('config/inscription', { ...CONFIG_DEPART, ouverte: true });
+  const r = s.appeler({ action: 'inscription', personnes: [ADULTE, MINEURE], payeur: PAYEUR, don: 1000, reglement: true });
+  assert.ok(r.ref);
+  const ids = s.lire('dossiers/' + r.ref).membres;
+  s.ecrire('chapitres/ch-1', { nom: 'Saint-Joseph', groupe: 'H' });
+  s.ecrire('membres/' + ids[0], { ...s.lire('membres/' + ids[0]), chapitre: 'ch-1', roles: ['pelerin', 'chef', 'repas'], statut: 'inscrit' });
+  s.ecrire('admins/presidente@exemple.fr', { nom: 'Marie Klein', responsable: 'presidente' });
+  s.ecrire('membres/annulee', { prenom: 'Zoé', nom: 'Annulée', groupe: 'F', statut: 'annule', roles: ['pelerin'] });
+
+  const url = s.majTableur();
+  assert.match(url, /docs\.google\.com\/spreadsheets/);
+  const [classeur] = [...s.classeurs.values()];
+  const onglet = (n) => JSON.parse(JSON.stringify(classeur.getSheetByName(n).valeurs));
+  assert.deepEqual(classeur.feuilles.map((f) => f.nom).slice(), ['Résumé', 'Pèlerins', 'Chapitres', 'Équipes', 'Paiements', 'Santé et urgences']);
+  assert.equal(s.fichiers.get(classeur.getId()).dossier, [...s.dossiers.values()].find((d) => d.nom === 'Himmelsweg – inscriptions').getId());
+
+  const pelerins = onglet('Pèlerins');
+  assert.equal(pelerins.length, 3); // l'annulée n'y est pas
+  assert.deepEqual(pelerins[1].slice(0, 10), ['Ott', 'Françoise', 'Femmes', 16, "'15/09/2010", 'francoise@exemple.fr', "'06 99 88 77 66", '', '', 'En attente']);
+  assert.deepEqual(pelerins[2].slice(0, 10), ['Ott', 'Paul', 'Hommes', 47, "'02/03/1980", 'paul@exemple.fr', "'06 15 25 35 45", 'Saint-Joseph', 'Chef de chapitre, Repas', 'Inscrit']);
+  assert.ok(!pelerins[0].includes('Informations de santé à signaler')); // la santé reste dans son onglet
+  assert.ok(pelerins.flat().every((v) => !String(v).startsWith('data:'))); // ni signature
+
+  assert.deepEqual(onglet('Chapitres').slice(1).map((l) => [l[0], l[2], l[4]]), [['Saint-Joseph', 'Chef de chapitre', 'Paul'], ['Sans chapitre', 'Pèlerin', 'Françoise']]);
+  const equipes = onglet('Équipes').slice(1).map((l) => [l[0], l[1]]);
+  assert.deepEqual(equipes, [['Repas', 'Ott'], ['Chefs de chapitre', 'Ott'], ['Chorale', 'Ott'], ['Administrateurs', 'Marie Klein (Présidente)']]);
+
+  const paiements = onglet('Paiements');
+  assert.deepEqual(paiements[1].slice(4, 9), [2, 'Paul Ott, Françoise Ott', 100, 10, 'En attente de paiement']);
+
+  const sante = onglet('Santé et urgences');
+  assert.equal(classeur.getSheetByName('Santé et urgences').couleur, '#b32d24');
+  assert.ok(sante[0].includes('Informations de santé à signaler') && sante[0].includes('Régime alimentaire'));
+  assert.ok(sante.some((l) => l.includes('Genou fragile') && l.includes('Sans gluten')));
+  assert.ok(!sante[0].includes('Autorisation parentale'));
+
+  // Rien de neuf : pas de réécriture. Une nouvelle donnée : réécrit.
+  classeur.getSheetByName('Pèlerins').valeurs = 'intact';
+  s.majTableur();
+  assert.equal(classeur.getSheetByName('Pèlerins').valeurs, 'intact');
+  s.ecrire('chapitres/ch-2', { nom: 'Sainte-Odile', groupe: 'F' });
+  s.majTableur();
+  assert.notEqual(classeur.getSheetByName('Pèlerins').valeurs, 'intact');
+  assert.equal(s.classeurs.size, 1);
+});
+
+test('tableur du Drive : jamais de formule ni de nombre tiré d’un texte saisi', () => {
+  const s = charger();
+  assert.equal(s.celluleTableur('=IMPORTXML("x")'), "'=IMPORTXML(\"x\")");
+  assert.equal(s.celluleTableur('+33 6 12 34 56 78'), "'+33 6 12 34 56 78");
+  assert.equal(s.celluleTableur('0612345678'), "'0612345678");
+  assert.equal(s.celluleTableur('Paul'), 'Paul');
+  assert.equal(s.celluleTableur(55), 55);
+});
+
+test('tableur du Drive : mis à la corbeille après le 31 mars 2028, comme promis', () => {
+  let t = Date.parse('2027-06-01T12:00:00Z');
+  const s = charger({ base: BASE_DEPART, maintenant: () => t });
+  s.majTableur();
+  const id = s.props.TABLEUR_ID;
+  assert.ok(id);
+  t = Date.parse('2028-03-31T12:00:00Z');
+  assert.equal(s.majTableur(), null);
+  assert.equal(s.fichiers.get(id).corbeille, true);
+  assert.equal(s.props.TABLEUR_ID, undefined);
 });

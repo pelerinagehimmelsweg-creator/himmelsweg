@@ -59,6 +59,21 @@ Rien à régler : au premier dépôt, le script crée dans le Drive le dossier
 Après avoir recollé le code, lancez une fois `installer` : Google demande l'autorisation d'accéder au Drive, acceptez.
 Une photo gardée dans la galerie est lisible par lien (seuls les inscrits voient ce lien, dans l'app) ; les autres restent privées.
 
+## 5. Le tableur des inscriptions (dans le Drive)
+
+Rien à créer : en lançant `installer`, le script crée dans le Drive le dossier « Himmelsweg – inscriptions »
+avec le Google Sheets « Himmelsweg 2027 – inscriptions et équipes » (Google demande l'accès à Sheets, acceptez).
+Son adresse s'affiche dans le journal. Il est ensuite mis à jour toutes les 15 minutes, seulement quand quelque chose a changé.
+
+Onglets : **Résumé** (chiffres), **Pèlerins**, **Chapitres** (chef, adjoint sécurité, pèlerins),
+**Équipes** (repas, logistique, chefs, adjoints sécurité, volontaires, chorale, administrateurs),
+**Paiements**, et **Santé et urgences** (onglet rouge : contacts d'urgence, régime, santé, référent des mineurs).
+
+- On modifie dans l'app, jamais dans le tableur : il est réécrit à chaque mise à jour.
+- Pour Excel : **Fichier → Télécharger → Microsoft Excel**, sur un ordinateur personnel seulement.
+- Ne pas partager le fichier : il contient des données de santé. Le script le met à la corbeille le 31 mars 2028.
+- Mise à jour immédiate : dans l'éditeur du script, lancer la fonction `majTableur`.
+
 ## Bon à savoir
 
 - Gmail gratuit : 100 e-mails par jour. Largement assez pour les liens au fil des inscriptions.
