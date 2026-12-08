@@ -243,6 +243,15 @@ content:
       - name: adresse
         label: Adresse postale
         type: string
+      - name: pied_texte
+        label: Pied de page, phrase sous l'adresse (en italique)
+        type: text
+      - name: don_texte
+        label: Pied de page, texte du bouton de don
+        type: string
+      - name: don_lien
+        label: Pied de page, lien du bouton de don (ex. /don/ ou https://…)
+        type: string
       - name: formulaire_google
         label: Adresse du script Google des formulaires (voir google/README.md)
         type: string

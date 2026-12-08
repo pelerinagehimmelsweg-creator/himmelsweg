@@ -50,6 +50,10 @@ const site = defineCollection({
         email: z.string(),
         instagram: z.string().optional().nullable(),
         adresse: z.string(),
+        // Pied de page : phrase sous l'adresse et bouton de don (facultatifs).
+        pied_texte: z.string().optional().nullable(),
+        don_texte: z.string().optional().nullable(),
+        don_lien: z.string().optional().nullable(),
         formulaire_google: z.string().optional().nullable(),
         // Signataires de la lettre aux entreprises (réglés aussi dans l'app : Présidente, aumônier et admins).
         presidente: z.string().optional().nullable(),

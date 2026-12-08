@@ -81,16 +81,18 @@ const annee = new Date().getFullYear();
         <div>
           <p class="pied-nom">Himmelsweg</p>
           <p>{r.adresse}</p>
-          <p class="pied-aumonerie">L'aumônerie du pèlerinage est confiée aux missionnaires de la Miséricorde divine.</p>
+          {r.pied_texte && <p class="pied-aumonerie">{r.pied_texte}</p>}
         </div>
         <div class="pied-liens">
           <a href={`mailto:${r.email}`}>{r.email}</a>
           {r.instagram && <a href={r.instagram} rel="noopener">Instagram</a>}
           <a href="/mentions-legales/">Mentions légales</a>
         </div>
-        <div>
-          <a class="bouton bouton-clair" href="/don/">Faire un don</a>
-        </div>
+        {r.don_texte && (
+          <div>
+            <a class="bouton bouton-clair" href={r.don_lien || '/don/'}>{r.don_texte}</a>
+          </div>
+        )}
       </div>
       <p class="pied-copie">© {annee} Himmelsweg – Tous droits réservés · Photos © <a href="https://lucieclaissephotographies.pixieset.com/" target="_blank" rel="noopener">Lucie Claisse</a></p>
     </footer>
