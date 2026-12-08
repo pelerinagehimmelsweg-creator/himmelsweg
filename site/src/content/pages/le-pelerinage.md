@@ -9,12 +9,17 @@ bouton:
 ---
 ## Les débuts, en 2025
 
-Né en 2025 entre Scherwiller et Colmar, Himmelsweg a rassemblé une cinquantaine de participantes pour sa première édition.
+Né en 2025, Himmelsweg a rassemblé une cinquantaine de femmes d’Alsace marchant de Scherwiller à Colmar avec Notre Dame « sous son voile de tendresse ».
 
 ## 2026 : née de la Lumière, avec sainte Odile
 
 Les 8, 9 et 10 mai 2026, la deuxième édition a été placée sous la protection de sainte Odile, patronne de l'Alsace, dont les reliques ont accompagné les pèlerines tout au long du chemin. [Découvrir sainte Odile](/sainte-odile/)
 
+Le pèlerinage Himmelsweg a également eu la joie d'accueillir Monseigneur Delannoy, archevêque de Strasbourg
+
 ## 2027 : la troisième édition
 
 Rendez-vous les 7, 8 et 9 mai 2027 pour trois jours de marche, de prière et de fraternité sur les chemins d'Alsace. [Voir le programme](/programme/)
+
+**Les chapitres d’hommes** 
+Pour répondre à une demande réelle, Himmelsweg met en place des chapitres d’hommes. 
