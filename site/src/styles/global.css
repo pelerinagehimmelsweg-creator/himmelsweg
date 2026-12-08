@@ -222,3 +222,17 @@ p { margin: 0 0 1em; }
 .fenetre-fermer:hover { color: var(--rouge); }
 .fenetre-plus-tard { background: none; border: 0; color: var(--gris); text-decoration: underline; font: inherit; cursor: pointer; padding: .5rem; }
 .fenetre-corps:focus { outline: none; }
+
+/* « Prévenez-moi » de l'ouverture des inscriptions */
+.prevenir[hidden] { display: none; }
+.prevenir .formulaire { text-align: left; margin-top: 1.25rem; }
+.prevenir-groupe { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; }
+.pastille { position: relative; margin: 0 !important; }
+.pastille input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.pastille span { display: inline-block; padding: .55rem 1.2rem; border: 2px solid #cbbfa6; border-radius: 999px; background: var(--blanc); font-weight: 600; cursor: pointer; }
+.pastille input:checked + span { border-color: var(--rouge); background: var(--rouge); color: var(--blanc); }
+.pastille input:focus-visible + span { outline: 2px solid var(--rouge); outline-offset: 2px; }
+.prevenir-champs { display: grid; gap: 1rem; grid-template-columns: 1fr 1.6fr; }
+@media (max-width: 560px) { .prevenir-champs { grid-template-columns: 1fr; } }
+.prevenir .formulaire > div:has(> .bouton) { text-align: center; }
+.prevenir-note { font-size: .88rem; color: var(--gris); text-align: center; margin: 0; }

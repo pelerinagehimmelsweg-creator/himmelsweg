@@ -13,6 +13,7 @@ import { FicheMembre, ListeMembres } from './ecrans/membres.jsx';
 import { AdminInscriptions, AdminQuestionnaire } from './ecrans/admin.jsx';
 import { AdminBilan, Bilan } from './ecrans/bilan.jsx';
 import { AdminRecommandations } from './ecrans/recommandations.jsx';
+import { AdminPrevenir } from './ecrans/prevenir.jsx';
 import { AdminOrganisation } from './ecrans/organisation.jsx';
 import { EnvoiNotification, Equipe, voitEquipe } from './ecrans/equipe.jsx';
 import { Moi, ModifierMesReponses } from './ecrans/moi.jsx';
@@ -121,6 +122,8 @@ export function App({ donnees }) {
         <AdminBilan donnees={donnees} />
       ) : sous === 'recommandations' ? (
         <AdminRecommandations donnees={donnees} />
+      ) : sous === 'prevenir' ? (
+        <AdminPrevenir donnees={donnees} />
       ) : sous === 'inviter' ? (
         <AdminInviter donnees={donnees} session={vue} type={detail} key={detail} />
       ) : sous === 'responsables' ? (
