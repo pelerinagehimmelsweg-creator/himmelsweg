@@ -1,14 +1,18 @@
 // Éditeur du site himmelsweg.fr, réservé aux admins et pensé pour l'ordinateur.
 // Les formulaires suivent le fichier .pages.yml (le même que Pages CMS) ; le script Google enregistre sur GitHub,
 // puis le site se reconstruit tout seul.
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { createContext } from 'preact';
+import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import YAML from 'yaml';
+import { adressePage, ADRESSES_FIXES, estChampAdresse, normaliserAdresse, problemesDocument, verifierAdresse, verifierLiens } from '../donnees/liens-site.js';
 
 const PHOTOS_EN_LIGNE = 'https://raw.githubusercontent.com/pelerinagehimmelsweg-creator/himmelsweg/main/site/src/assets/photos/';
 const DOSSIER_PHOTOS = 'site/src/assets/photos/';
 const SORTIE_PHOTOS = '../../assets/photos/';
 const ADRESSE_SITE = 'https://himmelsweg.fr';
 const photosEnvoyees = new Map(); // nom → aperçu local, le temps que GitHub les serve
+/** Les pages du site, pour choisir la cible d'un lien et repérer les liens vers une page absente. */
+const PagesSite = createContext([]);
 
 export const enAdresse = (texte) =>
   String(texte ?? '')
@@ -147,6 +151,11 @@ export function AdminSite({ donnees }) {
   const pages = docs.filter((d) => d.page).sort((a, b) => a.titre.localeCompare(b.titre, 'fr'));
   const autres = docs.filter((d) => !d.page);
   const collection = etat.schema.content.find((e) => e.type === 'collection');
+  const pagesLiens = [
+    { titre: 'Accueil', adresse: '/' },
+    ...pages.map((d) => ({ titre: d.titre, adresse: adressePage(d.chemin) })),
+  ];
+  const adresses = [...pagesLiens.map((p) => p.adresse), ...ADRESSES_FIXES];
 
   const nouvellePage = () => {
     const titre = prompt('Titre de la nouvelle page (il donne aussi son adresse) :');
@@ -163,6 +172,8 @@ export function AdminSite({ donnees }) {
   const enregistrer = async () => {
     const manque = manquants(doc.entree.fields, doc.donnees, doc.corps);
     if (manque.length) return setMsg(`À remplir avant d’enregistrer : ${manque.join(', ')}.`);
+    const liens = problemesDocument(doc.entree.fields, doc.donnees, doc.corps, adresses);
+    if (liens.length && !confirm(`Attention aux liens :\n\n– ${liens.join('\n– ')}\n\nEnregistrer quand même ?`)) return;
     const contenu = assembler(doc.donnees, doc.corps, doc.page);
     setEnvoi(true);
     setMsg('');
@@ -286,7 +297,9 @@ export function AdminSite({ donnees }) {
               </div>
               {doc.page && <p class="discret">Adresse : himmelsweg.fr/{doc.chemin.split('/').pop().replace(/\.md$/, '')}/</p>}
               <section class="carte">
-                <Champs champs={doc.entree.fields} valeur={doc.donnees} corps={doc.corps} photos={photos} changer={changer} />
+                <PagesSite.Provider value={pagesLiens}>
+                  <Champs champs={doc.entree.fields} valeur={doc.donnees} corps={doc.corps} photos={photos} changer={changer} />
+                </PagesSite.Provider>
               </section>
               <div class="site-actions">
                 <button type="button" class="bouton" disabled={!modifie || envoi} onClick={enregistrer}>
@@ -346,7 +359,14 @@ function Champ({ champ: c, valeur, photos, changer }) {
   }
   let saisie;
   if (c.type === 'rich-text') saisie = <TexteRiche id={id} valeur={valeur ?? ''} changer={changer} />;
-  else if (c.type === 'text') saisie = <textarea id={id} rows={4} value={valeur ?? ''} onInput={(e) => changer(e.currentTarget.value)} />;
+  else if (c.type === 'text')
+    saisie = (
+      <>
+        <textarea id={id} rows={4} value={valeur ?? ''} onInput={(e) => changer(e.currentTarget.value)} />
+        <AlertesLiens texte={valeur} changer={changer} />
+      </>
+    );
+  else if (estChampAdresse(c)) saisie = <ChampAdresse id={id} valeur={valeur} changer={changer} />;
   else if (c.type === 'number')
     saisie = <input id={id} type="number" value={valeur ?? ''} onInput={(e) => changer(e.currentTarget.value === '' ? '' : Number(e.currentTarget.value))} />;
   else if (c.type === 'boolean') saisie = <input id={id} type="checkbox" checked={!!valeur} onChange={(e) => changer(e.currentTarget.checked)} />;
@@ -522,9 +542,17 @@ function TexteRiche({ id, valeur, changer }) {
     changer(valeur.slice(0, d) + prefixe + valeur.slice(d));
     requestAnimationFrame(() => t.focus());
   };
+  const [choixLien, setChoixLien] = useState(null); // sélection gardée pendant le choix de l'adresse
   const lien = () => {
-    const adresse = prompt('Adresse du lien (ex. /programme/ ou https://…) :');
-    if (adresse) entourer('[', `](${adresse.trim()})`, 'texte du lien');
+    const t = zone.current;
+    setChoixLien({ d: t.selectionStart, f: t.selectionEnd });
+  };
+  const poserLien = (adresse) => {
+    const { d, f } = choixLien;
+    setChoixLien(null);
+    const t = zone.current;
+    t.setSelectionRange(d, f);
+    entourer('[', `](${adresse})`, 'texte du lien');
   };
   return (
     <div class="texte-riche">
@@ -545,13 +573,119 @@ function TexteRiche({ id, valeur, changer }) {
           • Liste
         </button>
       </div>
+      {choixLien && <ChoixLien poser={poserLien} fermer={() => setChoixLien(null)} />}
       <div class="texte-riche-corps">
         <textarea id={id} ref={zone} rows={12} value={valeur} onInput={(e) => changer(e.currentTarget.value)} />
         <div class="apercu" aria-label="Aperçu">
           <ApercuMarkdown texte={valeur} />
         </div>
       </div>
+      <AlertesLiens texte={valeur} changer={changer} />
     </div>
+  );
+}
+
+/** Choix de l'adresse d'un lien : une page du site dans une liste, ou une adresse tapée (site, e-mail, téléphone). */
+function ChoixLien({ poser, fermer }) {
+  const pages = useContext(PagesSite);
+  const [sorte, setSorte] = useState('page');
+  const [page, setPage] = useState(pages[1]?.adresse ?? '/');
+  const [autre, setAutre] = useState('');
+  const adresse = sorte === 'page' ? page : normaliserAdresse(autre);
+  return (
+    <div class="choix-lien" role="dialog" aria-label="Ajouter un lien">
+      <div class="choix-lien-sortes">
+        <label>
+          <input type="radio" name="sorte-lien" checked={sorte === 'page'} onChange={() => setSorte('page')} /> Une page du site
+        </label>
+        <label>
+          <input type="radio" name="sorte-lien" checked={sorte === 'autre'} onChange={() => setSorte('autre')} /> Un autre site, un e-mail ou un téléphone
+        </label>
+      </div>
+      {sorte === 'page' ? (
+        <select value={page} onChange={(e) => setPage(e.currentTarget.value)} aria-label="Page du site">
+          {pages.map((p) => (
+            <option key={p.adresse} value={p.adresse}>
+              {p.titre} ({p.adresse})
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          type="text"
+          value={autre}
+          placeholder="ex. www.croix-glorieuse.org ou secretariat@himmelsweg.fr"
+          aria-label="Adresse"
+          autoFocus
+          onInput={(e) => setAutre(e.currentTarget.value)}
+          onKeyDown={(e) => e.key === 'Enter' && adresse && (e.preventDefault(), poser(adresse))}
+        />
+      )}
+      {sorte === 'autre' && adresse && adresse !== autre.trim() && <small class="aide">Le lien mènera à : {adresse}</small>}
+      <div class="choix-lien-actions">
+        <button type="button" class="bouton petit" disabled={!adresse} onClick={() => poser(adresse)}>
+          Ajouter le lien
+        </button>
+        <button type="button" class="lien-bouton" onClick={fermer}>
+          Annuler
+        </button>
+      </div>
+      <small class="aide">Le texte sélectionné devient le lien. Sans sélection, remplacez ensuite « texte du lien ».</small>
+    </div>
+  );
+}
+
+/** Liens mal écrits dans un texte, avec la correction en un clic quand elle est sûre. */
+function AlertesLiens({ texte, changer }) {
+  const pages = useContext(PagesSite);
+  const problemes = verifierLiens(texte, pages.length ? [...pages.map((p) => p.adresse), ...ADRESSES_FIXES] : null);
+  if (!problemes.length) return null;
+  return (
+    <ul class="alertes-liens" role="alert">
+      {problemes.map((p) => (
+        <li key={p.message}>
+          {p.message}
+          {p.avant && (
+            <button type="button" class="lien-bouton" onClick={() => changer(String(texte).replace(p.avant, p.apres))}>
+              Corriger
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Champ « Lien » (boutons, menu, don) : liste des pages du site ou adresse libre, vérifiée. */
+function ChampAdresse({ id, valeur, changer }) {
+  const pages = useContext(PagesSite);
+  const listeId = `${id}-pages`;
+  const problemes = verifierAdresse(valeur, pages.length ? [...pages.map((p) => p.adresse), ...ADRESSES_FIXES] : null);
+  return (
+    <>
+      <input id={id} type="text" list={listeId} value={valeur ?? ''} placeholder="Choisir une page ou taper une adresse" onInput={(e) => changer(e.currentTarget.value)} />
+      <datalist id={listeId}>
+        {pages.map((p) => (
+          <option key={p.adresse} value={p.adresse}>
+            {p.titre}
+          </option>
+        ))}
+      </datalist>
+      {problemes.length > 0 && (
+        <ul class="alertes-liens" role="alert">
+          {problemes.map((p) => (
+            <li key={p.message}>
+              {p.message}
+              {p.corrige && (
+                <button type="button" class="lien-bouton" onClick={() => changer(p.corrige)}>
+                  Corriger
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 
