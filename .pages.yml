@@ -183,6 +183,37 @@ content:
       - name: aumonerie_logo
         label: Logo de l'aumônerie
         type: image
+      - name: popup
+        label: Fenêtre d'accueil (pop-up)
+        description: S'ouvre sur la page d'accueil, une seule fois par visiteur. Elle s'ouvre de nouveau pour tous si vous changez le titre ou le message.
+        type: object
+        fields:
+          - name: actif
+            label: Afficher la fenêtre
+            type: boolean
+          - name: image
+            label: Image
+            type: image
+          - name: titre
+            label: Titre
+            type: string
+          - name: message
+            label: Message
+            type: rich-text
+            options:
+              media: false
+          - name: bouton_texte
+            label: Texte du bouton (facultatif)
+            type: string
+          - name: bouton_lien
+            label: Lien du bouton (ex. /inscription/)
+            type: string
+          - name: debut
+            label: Afficher à partir du (facultatif)
+            type: date
+          - name: fin
+            label: Jusqu'au, compris (facultatif)
+            type: date
 
   - name: menu
     label: Menu
