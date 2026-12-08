@@ -42,3 +42,13 @@ encart_texte: |-
 encart_photo: ../../assets/photos/vignes-automne.jpg
 aumonerie: Le pèlerinage Himmelsweg est organisé par la [Paroisse personnelle La Croix glorieuse](https://www.croix-glorieuse.org/).
 aumonerie_logo: ../../assets/photos/icon-192.png
+popup:
+  actif: false
+  image: ../../assets/photos/vignes-marche.jpg
+  titre: Himmelsweg 2027
+  message: |-
+    Trois jours de marche et de prière à travers l'Alsace, **les 7, 8 et 9 mai 2027**.
+
+    Réservez dès maintenant ces dates et parlez-en autour de vous !
+  bouton_texte: Découvrir le programme
+  bouton_lien: /programme/

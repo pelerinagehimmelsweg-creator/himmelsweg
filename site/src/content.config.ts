@@ -93,6 +93,20 @@ const site = defineCollection({
         encart_photo: photo(image),
         aumonerie: z.string().optional().nullable(),
         aumonerie_logo: photo(image),
+        // Fenêtre d'accueil : image et message, une fois par visiteur, entre deux dates facultatives.
+        popup: z
+          .object({
+            actif: z.boolean().optional().nullable(),
+            image: photo(image),
+            titre: z.string().optional().nullable(),
+            message: z.string().optional().nullable(),
+            bouton_texte: z.string().optional().nullable(),
+            bouton_lien: z.string().optional().nullable(),
+            debut: jour.optional().nullable(),
+            fin: jour.optional().nullable(),
+          })
+          .optional()
+          .nullable(),
       }),
     ]),
 });

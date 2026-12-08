@@ -1,0 +1,61 @@
+---
+// Fenêtre d'accueil (pop-up) de la page d'accueil, réglée dans Page d'accueil → Fenêtre d'accueil.
+// Elle s'ouvre une seule fois par visiteur ; changer le titre ou le message la rouvre pour tous.
+import { Image } from 'astro:assets';
+import { html } from '../lib/donnees';
+interface Props {
+  popup: {
+    actif?: boolean | null;
+    image?: any;
+    titre?: string | null;
+    message?: string | null;
+    bouton_texte?: string | null;
+    bouton_lien?: string | null;
+    debut?: string | null;
+    fin?: string | null;
+  };
+}
+const p = Astro.props.popup;
+// Empreinte du contenu : un nouveau message se montre même à ceux qui ont fermé l'ancien.
+let n = 0;
+for (const c of `${p.titre ?? ''}|${p.message ?? ''}`) n = (Math.imul(31, n) + c.charCodeAt(0)) | 0;
+const empreinte = (n >>> 0).toString(36);
+---
+<dialog class="fenetre" aria-labelledby={p.titre ? 'fenetre-titre' : undefined} data-fenetre={empreinte} data-debut={p.debut} data-fin={p.fin}>
+  <form method="dialog" class="fenetre-fermer-form">
+    <button class="fenetre-fermer" aria-label="Fermer">×</button>
+  </form>
+  {p.image && <Image src={p.image} alt="" widths={[480, 900]} sizes="(max-width: 560px) 100vw, 520px" class="fenetre-image" />}
+  <div class="fenetre-corps" tabindex="-1" autofocus>
+    {p.titre && <h2 id="fenetre-titre">{p.titre}</h2>}
+    {p.message && <div class="fenetre-texte" set:html={html(p.message)} />}
+    <form method="dialog" class="boutons">
+      {p.bouton_texte && p.bouton_lien && <a class="bouton" href={p.bouton_lien}>{p.bouton_texte}</a>}
+      <button class={p.bouton_texte && p.bouton_lien ? 'fenetre-plus-tard' : 'bouton bouton-ligne'}>
+        {p.bouton_texte && p.bouton_lien ? 'Plus tard' : 'Fermer'}
+      </button>
+    </form>
+  </div>
+</dialog>
+<script is:inline>
+  (() => {
+    const d = document.querySelector('[data-fenetre]');
+    if (!d || typeof d.showModal !== 'function') return;
+    const cle = 'himmelsweg-fenetre';
+    const jour = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date());
+    if ((d.dataset.debut && jour < d.dataset.debut) || (d.dataset.fin && jour > d.dataset.fin)) return;
+    try {
+      if (localStorage.getItem(cle) === d.dataset.fenetre) return;
+    } catch {}
+    const vu = () => {
+      try {
+        localStorage.setItem(cle, d.dataset.fenetre);
+      } catch {}
+    };
+    d.addEventListener('close', vu);
+    d.querySelectorAll('a').forEach((a) => a.addEventListener('click', vu));
+    // Clic sur le fond sombre : on ferme.
+    d.addEventListener('click', (e) => e.target === d && d.close());
+    setTimeout(() => d.showModal(), 1200);
+  })();
+</script>

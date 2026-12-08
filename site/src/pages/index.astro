@@ -4,6 +4,7 @@ import { Image } from 'astro:assets';
 import logo from '../assets/logo-blason.png';
 import { getEntry } from 'astro:content';
 import CarteChemin from '../components/CarteChemin.astro';
+import FenetreAccueil from '../components/FenetreAccueil.astro';
 import { accueil, reglages, html } from '../lib/donnees';
 const a = await accueil();
 const r = await reglages();
@@ -104,6 +105,7 @@ const lettres = [...'Himmelsweg'];
       </div>
     </section>
   )}
+  {a.popup?.actif && (a.popup.titre || a.popup.message || a.popup.image) && <FenetreAccueil popup={a.popup} />}
 </Base>
 
 <style>
