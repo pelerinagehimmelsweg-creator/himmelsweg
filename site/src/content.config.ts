@@ -98,6 +98,7 @@ const site = defineCollection({
           .object({
             actif: z.boolean().optional().nullable(),
             image: photo(image),
+            trajet: z.boolean().optional().nullable(),
             titre: z.string().optional().nullable(),
             message: z.string().optional().nullable(),
             bouton_texte: z.string().optional().nullable(),

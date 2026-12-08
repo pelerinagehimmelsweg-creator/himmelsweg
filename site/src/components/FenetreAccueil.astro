@@ -3,10 +3,12 @@
 // Elle s'ouvre une seule fois par visiteur ; changer le titre ou le message la rouvre pour tous.
 import { Image } from 'astro:assets';
 import { html } from '../lib/donnees';
+import CarteChemin from './CarteChemin.astro';
 interface Props {
   popup: {
     actif?: boolean | null;
     image?: any;
+    trajet?: boolean | null;
     titre?: string | null;
     message?: string | null;
     bouton_texte?: string | null;
@@ -14,8 +16,10 @@ interface Props {
     debut?: string | null;
     fin?: string | null;
   };
+  dates?: string[];
 }
 const p = Astro.props.popup;
+const { dates } = Astro.props;
 // Empreinte du contenu : un nouveau message se montre même à ceux qui ont fermé l'ancien.
 let n = 0;
 for (const c of `${p.titre ?? ''}|${p.message ?? ''}`) n = (Math.imul(31, n) + c.charCodeAt(0)) | 0;
@@ -25,7 +29,16 @@ const empreinte = (n >>> 0).toString(36);
   <form method="dialog" class="fenetre-fermer-form">
     <button class="fenetre-fermer" aria-label="Fermer">×</button>
   </form>
-  {p.image && <Image src={p.image} alt="" widths={[480, 900]} sizes="(max-width: 560px) 100vw, 520px" class="fenetre-image" />}
+  {(p.image || p.trajet) && (
+    <div class="fenetre-media" data-trajet={p.trajet && p.image ? 'apres' : undefined}>
+      {p.image && <Image src={p.image} alt="" widths={[480, 900]} sizes="(max-width: 560px) 100vw, 520px" class="fenetre-image" />}
+      {p.trajet && (
+        <div class="fenetre-carte">
+          <CarteChemin dates={dates} manuel />
+        </div>
+      )}
+    </div>
+  )}
   <div class="fenetre-corps" tabindex="-1" autofocus>
     {p.titre && <h2 id="fenetre-titre">{p.titre}</h2>}
     {p.message && <div class="fenetre-texte" set:html={html(p.message)} />}
@@ -56,6 +69,22 @@ const empreinte = (n >>> 0).toString(36);
     d.querySelectorAll('a').forEach((a) => a.addEventListener('click', vu));
     // Clic sur le fond sombre : on ferme.
     d.addEventListener('click', (e) => e.target === d && d.close());
-    setTimeout(() => d.showModal(), 1200);
+    // Trajet : la photo 3 s, puis fondu vers la carte qui se dessine (et reste).
+    const carte = d.querySelector('.carte-chemin');
+    const dessiner = () => {
+      if (!carte) return;
+      carte.classList.add('visible');
+      const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      setTimeout(() => carte.classList.add('zoome'), calme ? 0 : 1700);
+    };
+    setTimeout(() => {
+      d.showModal();
+      const media = d.querySelector('[data-trajet]');
+      if (!media) return dessiner();
+      setTimeout(() => {
+        media.classList.add('vers-carte');
+        dessiner();
+      }, 3000);
+    }, 1200);
   })();
 </script>

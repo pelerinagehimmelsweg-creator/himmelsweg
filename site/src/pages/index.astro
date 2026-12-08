@@ -105,7 +105,7 @@ const lettres = [...'Himmelsweg'];
       </div>
     </section>
   )}
-  {a.popup?.actif && (a.popup.titre || a.popup.message || a.popup.image) && <FenetreAccueil popup={a.popup} />}
+  {a.popup?.actif && (a.popup.titre || a.popup.message || a.popup.image) && <FenetreAccueil popup={a.popup} dates={etapes.map((e) => `${e.jour} ${e.date ?? ''}`.trim())} />}
 </Base>
 
 <style>
