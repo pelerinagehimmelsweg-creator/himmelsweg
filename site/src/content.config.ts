@@ -3,6 +3,8 @@ import { glob } from 'astro/loaders';
 
 // L'éditeur en ligne enregistre parfois un champ vide comme "" : on le traite comme absent.
 const vide = (v: unknown) => (v === '' ? null : v);
+// Une date du calendrier (le YAML la lit parfois comme une date JavaScript) → « 2027-01-15 ».
+const jour = z.preprocess((v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/));
 const photo = (image: any) => z.preprocess(vide, image().optional().nullable());
 
 // Les pages du site : un fichier Markdown par page dans src/content/pages/.
@@ -47,6 +49,11 @@ const site = defineCollection({
         annee: z.number(),
         dates: z.string(),
         bandeau: z.string().optional().nullable(),
+        // Annonces programmées : remplacent le bandeau entre deux dates (AAAA-MM-JJ, heure de Paris).
+        annonces: z
+          .array(z.object({ texte: z.string(), lien: z.string().optional().nullable(), debut: jour, fin: jour }))
+          .optional()
+          .nullable(),
         email: z.string(),
         instagram: z.string().optional().nullable(),
         adresse: z.string(),

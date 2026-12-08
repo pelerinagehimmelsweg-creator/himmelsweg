@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths: ['site/**', '.github/workflows/site.yml']
   workflow_dispatch:
+  # Chaque nuit (vers 0 h 15 à Paris) : les annonces programmées apparaissent et disparaissent à leurs dates.
+  schedule:
+    - cron: '15 23 * * *'
 
 permissions:
   contents: read

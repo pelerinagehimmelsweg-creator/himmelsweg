@@ -256,7 +256,7 @@ h1 .pastille { display: inline-grid; vertical-align: middle; margin-right: .3rem
 .site-tete h2 { margin: 0; }
 .site-champ { margin-bottom: 1rem; }
 .site-libelle { display: block; font-weight: 700; margin-bottom: .25rem; }
-.site-champ input[type=text], .site-champ input[type=number], .site-champ select, .site-champ textarea { width: 100%; min-height: 40px; padding: .45rem .65rem; border: 1px solid #cfc5ad; border-radius: 8px; background: var(--blanc); font: inherit; }
+.site-champ input[type=text], .site-champ input[type=number], .site-champ input[type=date], .site-champ select, .site-champ textarea { width: 100%; min-height: 40px; padding: .45rem .65rem; border: 1px solid #cfc5ad; border-radius: 8px; background: var(--blanc); font: inherit; }
 .site-champ textarea { resize: vertical; line-height: 1.45; }
 .site-champ .aide, .site-groupe > .aide { display: block; color: var(--gris); font-size: .85rem; margin-bottom: .3rem; }
 .requis { color: var(--rouge); }
@@ -278,6 +278,13 @@ h1 .pastille { display: inline-grid; vertical-align: middle; margin-right: .3rem
 .barre-outils button { min-height: 32px; padding: .2rem .6rem; border: 1px solid #cfc5ad; border-radius: 6px; background: var(--blanc); cursor: pointer; font: inherit; font-size: .9rem; }
 .barre-outils button:hover { border-color: var(--rouge); }
 .texte-riche-corps { display: grid; gap: .6rem; }
+.choix-lien { display: grid; gap: .5rem; border: 1px solid var(--creme-fonce); border-radius: 8px; padding: .7rem .9rem; margin-bottom: .5rem; background: #fffdf8; }
+.choix-lien-sortes { display: flex; gap: .4rem 1.2rem; flex-wrap: wrap; }
+.choix-lien select, .choix-lien input[type=text] { width: 100%; min-height: 40px; padding: .45rem .65rem; border: 1px solid #cfc5ad; border-radius: 8px; background: var(--blanc); font: inherit; }
+.choix-lien-actions { display: flex; gap: 1rem; align-items: center; }
+.alertes-liens { list-style: none; margin: .4rem 0 0; padding: .5rem .8rem; border-left: 3px solid var(--rouge); background: #fbecea; border-radius: 0 8px 8px 0; font-size: .9rem; color: var(--encre); }
+.alertes-liens li + li { margin-top: .3rem; }
+.alertes-liens .lien-bouton { margin-left: .5rem; }
 .apercu { border: 1px dashed #cfc5ad; border-radius: 8px; padding: .5rem .9rem; background: #fffdf8; font-size: .95rem; overflow-wrap: anywhere; }
 .apercu h3 { font-size: 1.1rem; margin: .6rem 0 .3rem; }
 .apercu blockquote { margin: .5rem 0; padding-left: .8rem; border-left: 3px solid var(--rouge); color: var(--gris); }
