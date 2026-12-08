@@ -5,7 +5,6 @@ import logo from '../assets/logo-blason.png';
 import { getEntry } from 'astro:content';
 import CarteChemin from '../components/CarteChemin.astro';
 import FenetreAccueil from '../components/FenetreAccueil.astro';
-import Prevenir from '../components/Prevenir.astro';
 import { accueil, reglages, html } from '../lib/donnees';
 const a = await accueil();
 const r = await reglages();
@@ -66,8 +65,6 @@ const lettres = [...'Himmelsweg'];
       <CarteChemin dates={etapes.map((e) => `${e.jour} ${e.date ?? ''}`.trim())} />
     </div>
   </section>
-
-  <Prevenir />
 
   {a.temoignages && a.temoignages.length > 0 && (
     <section class="section section-blanche">

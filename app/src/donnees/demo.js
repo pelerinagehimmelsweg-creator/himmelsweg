@@ -67,11 +67,6 @@ function lireEtat() {
     responsables: {},
     admins: [{ id: 'secretariat@exemple.fr', nom: 'Secrétariat', par: '', le: '2026-11-26T10:00:00Z' }],
     invitations: [],
-    prevenir: [
-      { id: 'v1', prenom: 'Marie', email: 'marie@exemple.fr', groupe: 'F', date: '2026-12-08T10:15:00Z' },
-      { id: 'v2', prenom: '', email: 'jean.weber@exemple.fr', groupe: 'H', date: '2026-12-07T19:02:00Z' },
-      { id: 'v3', prenom: 'Claire', email: 'claire@exemple.fr', groupe: 'F', date: '2026-12-05T08:30:00Z' },
-    ],
     recommandations: [
       { id: 'r1', de: 'Paul', email: 'paul@exemple.fr', entreprise: 'Boulangerie Muller', mot: 'Vous aimez notre région et ses traditions, je pense que ce projet vous plaira.', date: '2026-11-27T18:12:00Z' },
       { id: 'r2', de: 'Claire', email: 'claire@exemple.fr', entreprise: 'Garage Schmitt', mot: '', date: '2026-11-26T09:40:00Z' },
@@ -405,12 +400,6 @@ export function creerDemo() {
       if (etat.bilanFait.some((f) => f.id === s.id)) throw new Error('Vous avez déjà répondu.');
       etat.bilan.push({ ...r, id: r.anonyme ? `b-${Date.now().toString(36)}` : s.id });
       etat.bilanFait.push({ id: s.id, jour: r.jour });
-      sauver();
-    },
-    ecouterPrevenir: (cb) => ecouter(() => (session()?.estAdmin ? [...(etat.prevenir ?? [])] : []), cb),
-    async supprimerPrevenir(id) {
-      exigerAdmin();
-      etat.prevenir = (etat.prevenir ?? []).filter((p) => p.id !== id);
       sauver();
     },
     ecouterRecommandations: (cb) => ecouter(() => (session()?.estAdmin ? [...(etat.recommandations ?? [])] : []), cb),
