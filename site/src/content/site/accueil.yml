@@ -43,7 +43,7 @@ encart_photo: ../../assets/photos/vignes-automne.jpg
 aumonerie: Le pèlerinage Himmelsweg est organisé par la [Paroisse personnelle La Croix glorieuse](https://www.croix-glorieuse.org/).
 aumonerie_logo: ../../assets/photos/icon-192.png
 popup:
-  actif: false
+  actif: true
   image: ../../assets/photos/vignes-marche.jpg
   titre: Himmelsweg 2027
   message: |+
