@@ -7,12 +7,14 @@ import { carteChemin, LARGEUR, HAUTEUR } from '../lib/chemin';
 interface Props {
   mode?: 'accueil' | 'programme';
   dates?: string[];
+  /** Lancée par la page (fenêtre d'accueil) plutôt qu'à l'arrivée à l'écran. */
+  manuel?: boolean;
 }
-const { mode = 'accueil', dates = ['Vendredi 7 mai', 'Samedi 8 mai', 'Dimanche 9 mai'] } = Astro.props;
+const { mode = 'accueil', dates = ['Vendredi 7 mai', 'Samedi 8 mai', 'Dimanche 9 mai'], manuel = false } = Astro.props;
 const c = carteChemin();
 const sousTitres = [...dates.slice(0, 3), 'Arrivée'];
 ---
-<svg class={`carte-chemin mode-${mode}`} viewBox={`0 0 ${LARGEUR} ${HAUTEUR}`} role="img" aria-label="Carte de l'Alsace : le chemin de Scherwiller à Colmar par Ribeauvillé et Turckheim, en trois jours.">
+<svg class={`carte-chemin mode-${mode}${manuel ? ' cc-manuel' : ''}`} viewBox={`0 0 ${LARGEUR} ${HAUTEUR}`} role="img" aria-label="Carte de l'Alsace : le chemin de Scherwiller à Colmar par Ribeauvillé et Turckheim, en trois jours.">
   <g class="cc-zoom" style={mode === 'programme' ? `transform: ${c.transform}` : `--zoom: ${c.transform}`}>
     <path class="cc-alsace" d={c.contour} pathLength="1" />
     <path class="cc-trace" d={c.trace} pathLength="1" />
@@ -46,7 +48,7 @@ const sousTitres = [...dates.slice(0, 3), 'Arrivée'];
 
 <script>
   // Lance l'animation quand la carte arrive à l'écran (une seule fois).
-  const cartes = document.querySelectorAll<SVGElement>('.carte-chemin');
+  const cartes = document.querySelectorAll<SVGElement>('.carte-chemin:not(.cc-manuel)');
   if (!('IntersectionObserver' in window)) cartes.forEach((c) => c.classList.add('visible', 'zoome'));
   else {
     const io = new IntersectionObserver(

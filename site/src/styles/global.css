@@ -206,6 +206,13 @@ p { margin: 0 0 1em; }
 @keyframes fenetre-fond { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .fenetre[open], .fenetre[open]::backdrop { animation: none; } }
 .fenetre-image { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+.fenetre-media { position: relative; aspect-ratio: 16 / 10; background: var(--creme); overflow: hidden; }
+.fenetre-media .fenetre-image { position: absolute; inset: 0; height: 100%; transition: opacity 1.1s ease; }
+.fenetre-carte { position: absolute; inset: 0; display: grid; place-items: center; padding: .4rem; }
+.fenetre-carte .carte-chemin { width: auto; height: 100%; max-height: none; }
+.fenetre-media[data-trajet] .fenetre-carte { opacity: 0; transition: opacity 1.1s ease; }
+.fenetre-media.vers-carte .fenetre-image { opacity: 0; }
+.fenetre-media.vers-carte .fenetre-carte { opacity: 1; }
 .fenetre-corps { padding: 1.4rem 1.6rem 1.6rem; text-align: center; }
 .fenetre-corps h2 { margin: 0 0 .6rem; color: var(--rouge); }
 .fenetre-texte p { margin: 0 0 .7rem; }

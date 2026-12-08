@@ -45,6 +45,7 @@ aumonerie_logo: ../../assets/photos/icon-192.png
 popup:
   actif: true
   image: ../../assets/photos/vignes-marche.jpg
+  trajet: true
   titre: Himmelsweg 2027
   message: |+
     Les inscriptions pour les femmes et les hommes ouvrent bientôt !

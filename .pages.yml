@@ -194,6 +194,9 @@ content:
           - name: image
             label: Image
             type: image
+          - name: trajet
+            label: Animer le trajet après l'image (fondu au bout de 3 secondes)
+            type: boolean
           - name: titre
             label: Titre
             type: string
