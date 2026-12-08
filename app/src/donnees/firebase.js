@@ -382,8 +382,6 @@ export function creerFirebase(config, urlScript, cleVapid) {
     ecouterRecommandations: (cb) =>
       liste(collection(db, 'recommandations'), (l) => cb(l.map((r) => ({ ...r, date: r.date?.toDate?.().toISOString() ?? '' })))),
     supprimerRecommandation: (id) => deleteDoc(doc(db, 'recommandations', id)),
-    ecouterPrevenir: (cb) => liste(collection(db, 'prevenir'), (l) => cb(l.map((p) => ({ ...p, date: p.date?.toDate?.().toISOString() ?? '' })))),
-    supprimerPrevenir: (id) => deleteDoc(doc(db, 'prevenir', id)),
     siteLire: async () => script('site', { op: 'lire', idToken: await auth.currentUser.getIdToken() }),
     siteEcrire: async (chemin, contenu, sha) => script('site', { op: 'ecrire', idToken: await auth.currentUser.getIdToken(), chemin, contenu, sha }),
     sitePhoto: async (chemin, base64) => script('site', { op: 'photo', idToken: await auth.currentUser.getIdToken(), chemin, base64 }),

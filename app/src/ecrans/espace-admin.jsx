@@ -34,7 +34,7 @@ export const ONGLETS_ADMIN = [
 /** Onglet admin actif d'après l'adresse (#/admin/inscriptions → Tableau, #/admin/inviter → Messages…). */
 export function ongletAdminDe(page, sous) {
   if (page === 'pelerins' || page === 'equipe' || (page === 'admin' && sous === 'organisation')) return 'pelerins';
-  if (page === 'admin' && ['messages', 'notification', 'inviter', 'recommandations', 'prevenir'].includes(sous)) return 'admin/messages';
+  if (page === 'admin' && ['messages', 'notification', 'inviter', 'recommandations'].includes(sous)) return 'admin/messages';
   if (['infos', 'prier'].includes(page)) return 'admin/messages';
   if (page === 'admin' && sous === 'site') return 'admin/site';
   if (page === 'moi' || (page === 'admin' && ['reglages', 'responsables', 'questionnaire'].includes(sous))) return 'admin/reglages';
@@ -131,7 +131,6 @@ export function AdminMessages() {
       <div class="tuiles">
         <Tuile href="#/admin/notification" titre="Envoyer une notification" texte="À tous, à un chapitre ou à une équipe" />
         <Tuile href="#/admin/inviter" titre="Inviter des personnes" texte="Futur pèlerin, membre d’équipe, administrateur" />
-        <Tuile href="#/admin/prevenir" titre="« Prévenez-moi »" texte="Visiteurs du site à prévenir de l’ouverture des inscriptions" />
         <Tuile href="#/admin/recommandations" titre="Recommandations d’entreprises" texte="Laissées sur himmelsweg.fr" />
       </div>
       <h2>Textes de l’app</h2>

@@ -362,20 +362,3 @@ test('admin entré par le lien reçu par e-mail, sans fiche : admin, pas pèleri
   // Les liens de connexion ne sont jamais lisibles depuis un téléphone.
   await assertFails(getDoc(doc(abbe, 'liensAdmin/abc')));
 });
-
-test('« Prévenez-moi » : fiche bien formée créée sans compte, lue par les admins seuls', async () => {
-  const anonyme = env.unauthenticatedContext().firestore();
-  const { serverTimestamp } = await import('firebase/firestore');
-  const fiche = (x) => ({ email: 'marie@exemple.fr', groupe: 'F', date: serverTimestamp(), ...x });
-  await assertSucceeds(setDoc(doc(anonyme, 'prevenir/p1'), fiche({ prenom: 'Marie' })));
-  await assertSucceeds(setDoc(doc(anonyme, 'prevenir/p2'), fiche({ groupe: 'H' })));
-  await assertFails(setDoc(doc(anonyme, 'prevenir/p3'), fiche({ groupe: 'X' })));
-  await assertFails(setDoc(doc(anonyme, 'prevenir/p4'), fiche({ email: 'pas-une-adresse' })));
-  await assertFails(setDoc(doc(anonyme, 'prevenir/p5'), fiche({ envoye: 'oui' })));
-  await assertFails(setDoc(doc(anonyme, 'prevenir/p6'), fiche({ prenom: 'x'.repeat(41) })));
-  await assertFails(getDoc(doc(anonyme, 'prevenir/p1')));
-  await assertFails(getDoc(doc(membre('pelA'), 'prevenir/p1')));
-  await assertFails(setDoc(doc(anonyme, 'prevenir/p1'), fiche({ prenom: 'Autre' })));
-  await assertSucceeds(getDocs(collection(admin(), 'prevenir')));
-  await assertSucceeds(deleteDoc(doc(admin(), 'prevenir/p2')));
-});

@@ -928,7 +928,7 @@ test('tableur du Drive : inscrits, chapitres, équipes, paiements et santé à p
   assert.match(url, /docs\.google\.com\/spreadsheets/);
   const [classeur] = [...s.classeurs.values()];
   const onglet = (n) => JSON.parse(JSON.stringify(classeur.getSheetByName(n).valeurs));
-  assert.deepEqual(classeur.feuilles.map((f) => f.nom).slice(), ['Résumé', 'Pèlerins', 'Chapitres', 'Équipes', 'Paiements', 'Santé et urgences', 'Prévenez-moi']);
+  assert.deepEqual(classeur.feuilles.map((f) => f.nom).slice(), ['Résumé', 'Pèlerins', 'Chapitres', 'Équipes', 'Paiements', 'Santé et urgences']);
   assert.equal(s.fichiers.get(classeur.getId()).dossier, [...s.dossiers.values()].find((d) => d.nom === 'Himmelsweg – inscriptions').getId());
 
   const pelerins = onglet('Pèlerins');
@@ -980,46 +980,4 @@ test('tableur du Drive : mis à la corbeille après le 31 mars 2028, comme promi
   assert.equal(s.majTableur(), null);
   assert.equal(s.fichiers.get(id).corbeille, true);
   assert.equal(s.props.TABLEUR_ID, undefined);
-});
-
-test('« Prévenez-moi » : rien tant que c’est fermé, un e-mail par adresse à l’ouverture, effacé 30 jours après', () => {
-  let t = Date.parse('2027-01-10T09:00:00Z');
-  const s = charger({ base: { ...BASE_DEPART, 'config/inscription': { ...CONFIG_DEPART, ouverte: false } }, maintenant: () => t });
-  s.ecrire('prevenir/a', { prenom: 'Marie', email: 'marie@exemple.fr', groupe: 'F', date: '2026-12-08T10:00:00Z' });
-  s.ecrire('prevenir/b', { email: 'jean@exemple.fr', groupe: 'H', date: '2026-12-09T10:00:00Z' });
-  s.ecrire('prevenir/c', { email: 'Marie@exemple.fr', groupe: 'F', date: '2026-12-10T10:00:00Z' }); // laissée deux fois
-  s.suivre();
-  assert.equal(s.emails.length, 0);
-
-  s.ecrire('config/inscription', { ...CONFIG_DEPART, ouverte: true });
-  s.suivre();
-  assert.equal(s.emails.length, 2);
-  const [a, b] = s.emails;
-  assert.equal(a[0], 'marie@exemple.fr');
-  assert.match(a[1], /inscriptions .* sont ouvertes/);
-  assert.match(a[2], /^Bonjour Marie,/);
-  assert.match(a[2], /choisissez « Femme »/);
-  assert.match(a[2], /https:\/\/app\.himmelsweg\.fr\/inscription/);
-  assert.match(b[2], /^Bonjour,/);
-  assert.match(b[2], /choisissez « Homme »/);
-  assert.ok(['a', 'b', 'c'].every((id) => s.lire('prevenir/' + id).envoye));
-
-  s.suivre(); // une seule fois
-  assert.equal(s.emails.length, 2);
-  t += 31 * 86400000;
-  s.suivre();
-  assert.equal(s.lire('prevenir/a'), null);
-  assert.equal(s.lire('prevenir/c'), null);
-});
-
-test('« Prévenez-moi » : pas plus de 70 e-mails par jour (limite de Gmail), la suite le lendemain', () => {
-  let t = Date.parse('2027-01-10T09:00:00Z');
-  const s = charger({ base: { ...BASE_DEPART, 'config/inscription': { ...CONFIG_DEPART, ouverte: true } }, maintenant: () => t });
-  for (let i = 0; i < 90; i++) s.ecrire('prevenir/p' + i, { email: `p${i}@exemple.fr`, groupe: 'F', date: '2026-12-08T10:00:00Z' });
-  s.suivre();
-  s.suivre();
-  assert.equal(s.emails.length, 70);
-  t += 86400000;
-  s.suivre();
-  assert.equal(s.emails.length, 90);
 });
