@@ -66,7 +66,8 @@ const empreinte = (n >>> 0).toString(36);
       } catch {}
     };
     d.addEventListener('close', vu);
-    d.querySelectorAll('a').forEach((a) => a.addEventListener('click', vu));
+    // Un lien vers la page même (ex. /#prevenez-moi) ferme aussi la fenêtre.
+    d.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => (vu(), d.close())));
     // Clic sur le fond sombre : on ferme.
     d.addEventListener('click', (e) => e.target === d && d.close());
     // Trajet : la photo 3 s, puis fondu vers la carte qui se dessine (et reste).

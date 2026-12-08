@@ -1,0 +1,74 @@
+---
+// « Prévenez-moi » de l'ouverture des inscriptions : visible seulement quand elles sont fermées
+// (l'état est lu dans la base de l'app à l'ouverture de la page ; caché si on ne peut pas le savoir).
+interface Props { fond?: 'blanc' | 'creme' }
+const { fond = 'blanc' } = Astro.props;
+---
+<section class:list={['section', 'prevenir', { 'section-blanche': fond === 'blanc' }]} id="prevenez-moi" hidden>
+  <div class="etroit centre">
+    <p class="surtitre">Inscriptions bientôt ouvertes</p>
+    <h2>Ne manquez pas l’ouverture</h2>
+    <p>Laissez votre adresse : nous vous écrirons dès l'ouverture des inscriptions.</p>
+    <form class="formulaire prevenir-form" novalidate>
+      <div class="cache" aria-hidden="true">
+        <label>Ne pas remplir <input type="text" name="site_web" tabindex="-1" autocomplete="off" /></label>
+      </div>
+      <fieldset class="prevenir-groupe">
+        <legend class="cache">Vous marcherez avec</legend>
+        <label class="pastille"><input type="radio" name="groupe" value="F" required /> <span>Je suis une femme</span></label>
+        <label class="pastille"><input type="radio" name="groupe" value="H" /> <span>Je suis un homme</span></label>
+      </fieldset>
+      <div class="prevenir-champs">
+        <div>
+          <label for="prevenir-prenom">Prénom</label>
+          <input id="prevenir-prenom" name="prenom" type="text" maxlength="40" autocomplete="given-name" />
+        </div>
+        <div>
+          <label for="prevenir-email">E-mail *</label>
+          <input id="prevenir-email" name="email" type="email" maxlength="120" required autocomplete="email" />
+        </div>
+      </div>
+      <div><button class="bouton" type="submit">Me prévenir</button></div>
+      <p class="message-form" role="status"></p>
+      <p class="prevenir-note">Votre adresse ne sert qu'à ce message, puis elle est effacée. Voir les <a href="/mentions-legales/">mentions légales</a>.</p>
+    </form>
+  </div>
+</section>
+
+<script>
+  import { enregistrerPrevenir, erreursPrevenir, inscriptionsOuvertes } from '../lib/prevenir';
+  const bloc = document.querySelector<HTMLElement>('.prevenir');
+  const form = bloc?.querySelector<HTMLFormElement>('form');
+  if (bloc && form) {
+    // Affiché seulement si l'on sait que les inscriptions sont fermées ; « ?prevenir » pour le voir quand même.
+    inscriptionsOuvertes().then((o) => {
+      if (o === false || new URLSearchParams(location.search).has('prevenir')) bloc.hidden = false;
+      if (!bloc.hidden && location.hash === '#prevenez-moi') bloc.scrollIntoView();
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const statut = form.querySelector<HTMLElement>('.message-form')!;
+      const bouton = form.querySelector<HTMLButtonElement>('button')!;
+      const d = new FormData(form);
+      if (d.get('site_web')) return;
+      const p = { prenom: String(d.get('prenom') ?? ''), email: String(d.get('email') ?? '').trim(), groupe: String(d.get('groupe') ?? '') as 'F' | 'H' };
+      const erreurs = erreursPrevenir(p);
+      if (erreurs.length) {
+        statut.textContent = erreurs.join(' ');
+        statut.className = 'message-form erreur';
+        return;
+      }
+      bouton.disabled = true;
+      statut.className = 'message-form';
+      if (await enregistrerPrevenir(p)) {
+        form.querySelectorAll('.prevenir-groupe, .prevenir-champs, button').forEach((x) => ((x as HTMLElement).hidden = true));
+        statut.textContent = `C'est noté${p.prenom.trim() ? ', ' + p.prenom.trim() : ''} ! Nous vous écrirons à ${p.email} dès l'ouverture des inscriptions.`;
+        statut.className = 'message-form ok';
+      } else {
+        bouton.disabled = false;
+        statut.textContent = "L'enregistrement n'a pas fonctionné. Réessayez dans un instant, ou écrivez-nous.";
+        statut.className = 'message-form erreur';
+      }
+    });
+  }
+</script>

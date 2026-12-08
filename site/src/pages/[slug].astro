@@ -8,6 +8,7 @@ import WidgetHelloAsso from '../components/WidgetHelloAsso.astro';
 import FormulaireContact from '../components/FormulaireContact.astro';
 import CarteChemin from '../components/CarteChemin.astro';
 import Recommander from '../components/Recommander.astro';
+import Prevenir from '../components/Prevenir.astro';
 import { Image as Img } from 'astro:assets';
 import { html } from '../lib/donnees';
 
@@ -109,6 +110,7 @@ const ancre = (t?: string | null) => (t ? t.toLowerCase().normalize('NFD').repla
       )}
     </div>
   </section>
+  {page.id === 'inscription' && <Prevenir />}
 </Base>
 
 <script>

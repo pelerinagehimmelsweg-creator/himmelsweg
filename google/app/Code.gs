@@ -12,7 +12,8 @@
  *  5. il enregistre sur GitHub les modifications du site faites dans l'app (écran « Site » des admins) ;
  *  6. il range dans le Drive les photos déposées par les pèlerins (dossier « Himmelsweg – photos du pèlerinage »).
  *  7. il recopie toutes les 15 minutes inscrits, chapitres, équipes et paiements dans un Google Sheets privé du Drive
- *     (dossier « Himmelsweg – inscriptions »).
+ *     (dossier « Himmelsweg – inscriptions ») ;
+ *  8. dès que les inscriptions ouvrent, il écrit aux visiteurs qui ont demandé « Prévenez-moi » sur himmelsweg.fr.
  *
  * Réglages : Paramètres du projet → Propriétés du script (jamais dans le code ni dans un chat).
  *   HELLOASSO_CLIENT_ID, HELLOASSO_CLIENT_SECRET : clé API HelloAsso
@@ -433,6 +434,11 @@ function suivre() {
     console.error('Questionnaire de fin : ' + err.message);
   }
   try {
+    prevenirOuverture_();
+  } catch (err) {
+    console.error('Prévenez-moi : ' + err.message);
+  }
+  try {
     majTableur();
   } catch (err) {
     console.error('Tableur du Drive : ' + err.message);
@@ -731,6 +737,7 @@ function majTableur() {
     dossiers: listerCollection_('dossiers'),
     questions: listerCollection_('questions'),
     admins: listerCollection_('admins'),
+    prevenir: listerCollection_('prevenir'),
     date: (iso) => (iso ? Utilities.formatDate(new Date(iso), 'Europe/Paris', 'dd/MM/yyyy HH:mm') : ''),
   });
   // Rien n'a changé depuis la dernière fois : on ne touche pas au tableur.
@@ -940,6 +947,7 @@ function ongletsTableur(d) {
       ['En attente (paiement ou confirmation)', membres.filter((m) => m.statut === 'en_attente').length],
       ['Chapitres', listeChapitres.length],
       ['Pèlerins sans chapitre', membres.filter((m) => !m.chapitre || !chapitres[m.chapitre]).length],
+      ['« Prévenez-moi » en attente de l’ouverture', (d.prevenir || []).filter((p) => !p.envoye).length],
       ['Total payé (€)', euros(dossiers.filter((x) => ['paye', 'valide_main'].indexOf(x.statut) !== -1).reduce((s, x) => s + (Number(x.montant) || 0), 0))],
       ['', ''],
       ['Ce tableur se met à jour tout seul toutes les 15 minutes depuis l’app.', ''],
@@ -955,6 +963,14 @@ function ongletsTableur(d) {
     { nom: 'Équipes', entetes: ['Équipe', 'Nom', 'Prénom', 'Groupe', 'Téléphone', 'E-mail', 'Chapitre'], lignes: lignesEquipes },
     paiements,
     sante,
+    {
+      nom: 'Prévenez-moi',
+      entetes: ['Laissé le', 'Prénom', 'E-mail', 'Groupe', 'Prévenu le'],
+      lignes: (d.prevenir || [])
+        .slice()
+        .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))
+        .map((p) => [d.date ? d.date(p.date) : texte(p.date), texte(p.prenom), texte(p.email), NOMS_GROUPES_[p.groupe] || '', p.envoye ? (d.date ? d.date(p.envoye) : texte(p.envoye)) : 'En attente']),
+    },
   ];
 }
 
@@ -1077,6 +1093,73 @@ function envoyerLien_(membre, cle) {
   ].join('\n');
   const sujet = 'Votre accès à l’application du pèlerinage Himmelsweg' + (membre.prenom ? ` (${membre.prenom})` : '');
   envoyer_(membre.email, sujet, texte, lien, 'Ouvrir mon application');
+}
+
+/* ------------------------------------------------------------------ */
+/* « Prévenez-moi » de l'ouverture des inscriptions (himmelsweg.fr)    */
+/* ------------------------------------------------------------------ */
+
+// Gmail gratuit : environ 100 destinataires par jour pour tout le script ; on en garde pour les inscriptions.
+const PREVENIR_PAR_JOUR = 70;
+// L'adresse est effacée 30 jours après le message, comme annoncé sur le site.
+const PREVENIR_GARDER_JOURS = 30;
+
+/** Appelé toutes les 15 minutes : écrit à ceux qui attendent quand les inscriptions sont ouvertes, efface les anciens. */
+function prevenirOuverture_() {
+  const liste = listerCollection_('prevenir');
+  if (!liste.length) return;
+  const maintenant = Date.now();
+  const vieux = liste.filter((p) => p.envoye && maintenant - Date.parse(p.envoye) > PREVENIR_GARDER_JOURS * 86400000);
+  if (vieux.length) enregistrer_(vieux.map((p) => ({ delete: nomDocument_('prevenir/' + p.id) })));
+
+  const config = lireDocument_('config/inscription');
+  if (!config || !config.ouverte) return;
+  const props = PropertiesService.getScriptProperties();
+  const jour = Utilities.formatDate(new Date(), 'Europe/Paris', 'yyyy-MM-dd');
+  const [jourCompte, compte] = String(props.getProperty('PREVENIR_ENVOIS') || '').split(':');
+  let n = jourCompte === jour ? Number(compte) || 0 : 0;
+  // Une seule fois par adresse, même si elle a été laissée deux fois.
+  const dejaPrevenus = {};
+  liste.filter((p) => p.envoye).forEach((p) => (dejaPrevenus[String(p.email).toLowerCase()] = true));
+  const attente = liste.filter((p) => !p.envoye).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+  for (let i = 0; i < attente.length && n < PREVENIR_PAR_JOUR; i++) {
+    const p = attente[i];
+    const email = String(p.email || '').toLowerCase();
+    try {
+      if (!dejaPrevenus[email]) {
+        envoyerOuverture_(p);
+        n++;
+      }
+      dejaPrevenus[email] = true;
+      modifier_('prevenir/' + p.id, { envoye: new Date().toISOString() });
+    } catch (err) {
+      console.error('Prévenez-moi, e-mail non envoyé à ' + email + ' : ' + err.message);
+    }
+  }
+  props.setProperty('PREVENIR_ENVOIS', jour + ':' + n);
+}
+
+function envoyerOuverture_(p) {
+  const lien = `${ADRESSE_APP}/inscription`;
+  const texte = [
+    p.prenom ? `Bonjour ${p.prenom},` : 'Bonjour,',
+    '',
+    'Vous nous aviez demandé de vous prévenir : les inscriptions au pèlerinage Himmelsweg sont ouvertes !',
+    '',
+    'Trois jours de marche et de prière à travers l’Alsace, les 7, 8 et 9 mai 2027.',
+    p.groupe === 'H' ? 'Les hommes et les femmes marchent les mêmes jours, sur des pèlerinages séparés : choisissez « Homme » en vous inscrivant.' : 'Les femmes et les hommes marchent les mêmes jours, sur des pèlerinages séparés : choisissez « Femme » en vous inscrivant.',
+    '',
+    'Pour vous inscrire, et inscrire vos proches en même temps si vous le souhaitez :',
+    lien,
+    '',
+    'Une question ? Répondez simplement à cet e-mail.',
+    '',
+    'À bientôt sur le chemin du Ciel,',
+    'Le secrétariat du pèlerinage Himmelsweg',
+    '',
+    'Vous recevez ce message une seule fois, parce que vous l’avez demandé sur himmelsweg.fr. Votre adresse sera effacée dans 30 jours.',
+  ].join('\n');
+  envoyer_(p.email, 'Les inscriptions au pèlerinage Himmelsweg sont ouvertes', texte, lien, 'Je m’inscris');
 }
 
 /* ------------------------------------------------------------------ */

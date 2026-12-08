@@ -243,6 +243,19 @@ service cloud.firestore {
         && request.resource.data.date == request.time;
     }
 
+    // « Prévenez-moi » de l'ouverture des inscriptions, laissé sur himmelsweg.fr sans compte.
+    // Chacun peut en créer une fiche bien formée ; seuls les admins la lisent et l'effacent.
+    // Le script Google (compte de service) note l'envoi et efface l'adresse 30 jours après.
+    match /prevenir/{id} {
+      allow read, delete: if estAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['prenom', 'email', 'groupe', 'date'])
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120
+        && request.resource.data.email.matches('^[^@\\s]+@[^@\\s]+[.][^@\\s]+$')
+        && request.resource.data.groupe in ['F', 'H']
+        && (!('prenom' in request.resource.data) || (request.resource.data.prenom is string && request.resource.data.prenom.size() <= 40))
+        && request.resource.data.date == request.time;
+    }
+
     match /{autre=**} {
       allow read, write: if false;
     }
