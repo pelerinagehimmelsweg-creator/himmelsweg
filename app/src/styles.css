@@ -256,7 +256,7 @@ h1 .pastille { display: inline-grid; vertical-align: middle; margin-right: .3rem
 .site-tete h2 { margin: 0; }
 .site-champ { margin-bottom: 1rem; }
 .site-libelle { display: block; font-weight: 700; margin-bottom: .25rem; }
-.site-champ input[type=text], .site-champ input[type=number], .site-champ select, .site-champ textarea { width: 100%; min-height: 40px; padding: .45rem .65rem; border: 1px solid #cfc5ad; border-radius: 8px; background: var(--blanc); font: inherit; }
+.site-champ input[type=text], .site-champ input[type=number], .site-champ input[type=date], .site-champ select, .site-champ textarea { width: 100%; min-height: 40px; padding: .45rem .65rem; border: 1px solid #cfc5ad; border-radius: 8px; background: var(--blanc); font: inherit; }
 .site-champ textarea { resize: vertical; line-height: 1.45; }
 .site-champ .aide, .site-groupe > .aide { display: block; color: var(--gris); font-size: .85rem; margin-bottom: .3rem; }
 .requis { color: var(--rouge); }

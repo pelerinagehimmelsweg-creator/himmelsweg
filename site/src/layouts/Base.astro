@@ -7,6 +7,14 @@ import { Image } from 'astro:assets';
 import logo from '../assets/logo-blason.png';
 import { reglages, menu as lireMenu } from '../lib/donnees';
 const r = await reglages();
+// Bandeau rouge : annonces programmées encore à venir ou en cours, puis le bandeau permanent.
+// Le site est reconstruit chaque nuit ; un petit script refait le choix à l'ouverture de la page.
+const aujourdhui = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date());
+const bandeaux = [
+  ...(r.annonces ?? []).filter((a) => a.fin >= aujourdhui && a.debut <= a.fin),
+  ...(r.bandeau ? [{ texte: r.bandeau, lien: null, debut: undefined, fin: undefined }] : []),
+];
+const visible = bandeaux.find((b) => b.debut && b.debut <= aujourdhui && aujourdhui <= b.fin!) ?? bandeaux.find((b) => !b.debut);
 const menu = await lireMenu();
 
 interface Props {
@@ -39,7 +47,27 @@ const annee = new Date().getFullYear();
   </head>
   <body>
     <a class="saut" href="#contenu">Aller au contenu</a>
-    {r.bandeau && <div class="bandeau">{r.bandeau}</div>}
+    {bandeaux.length > 0 && (
+      <div class="bandeau" data-bandeaux hidden={!visible}>
+        {bandeaux.map((b) => (
+          <p data-debut={b.debut} data-fin={b.fin} hidden={b !== visible}>
+            {b.lien ? <a href={b.lien}>{b.texte}</a> : b.texte}
+          </p>
+        ))}
+      </div>
+    )}
+    <script is:inline>
+      // Annonces programmées : choisies à nouveau à l'ouverture de la page, à la date du jour à Paris.
+      (() => {
+        const z = document.querySelector('[data-bandeaux]');
+        if (!z) return;
+        const j = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(new Date());
+        const l = [...z.children];
+        const v = l.find((p) => p.dataset.debut && p.dataset.debut <= j && j <= p.dataset.fin) || l.find((p) => !p.dataset.debut);
+        l.forEach((p) => (p.hidden = p !== v));
+        z.hidden = !v;
+      })();
+    </script>
     <header class="entete">
       <div class="entete-int">
         <a href="/" class="marque" aria-label="Himmelsweg, accueil">

@@ -4,6 +4,7 @@
 import { createContext } from 'preact';
 import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import YAML from 'yaml';
+import { periode } from '../donnees/annonces.js';
 import { adressePage, ADRESSES_FIXES, estChampAdresse, normaliserAdresse, problemesDocument, verifierAdresse, verifierLiens } from '../donnees/liens-site.js';
 
 const PHOTOS_EN_LIGNE = 'https://raw.githubusercontent.com/pelerinagehimmelsweg-creator/himmelsweg/main/site/src/assets/photos/';
@@ -280,7 +281,7 @@ export function AdminSite({ donnees }) {
             <section class="carte">
               <h2>Choisissez ce que vous voulez modifier</h2>
               <p>
-                À gauche : les pages du site, puis la page d’accueil, le menu et les réglages (dates, bandeau, contact). Chaque
+                À gauche : les pages du site, puis la page d’accueil, le menu et les réglages (dates, bandeau et annonces programmées, contact). Chaque
                 enregistrement met le site à jour en 1 à 2 minutes.
               </p>
               <p class="discret">Plus confortable sur un ordinateur. Les mises en forme : **gras**, *italique*, ## titre, - liste, [texte](/adresse/).</p>
@@ -369,6 +370,8 @@ function Champ({ champ: c, valeur, photos, changer }) {
   else if (estChampAdresse(c)) saisie = <ChampAdresse id={id} valeur={valeur} changer={changer} />;
   else if (c.type === 'number')
     saisie = <input id={id} type="number" value={valeur ?? ''} onInput={(e) => changer(e.currentTarget.value === '' ? '' : Number(e.currentTarget.value))} />;
+  else if (c.type === 'date')
+    saisie = <input id={id} type="date" value={valeur instanceof Date ? valeur.toISOString().slice(0, 10) : (valeur ?? '')} onInput={(e) => changer(e.currentTarget.value)} />;
   else if (c.type === 'boolean') saisie = <input id={id} type="checkbox" checked={!!valeur} onChange={(e) => changer(e.currentTarget.checked)} />;
   else if (c.type === 'select') {
     const options = (c.options?.values ?? []).map((o) => (typeof o === 'object' ? o : { value: o, label: o }));
@@ -410,6 +413,7 @@ function ListeObjets({ champ: c, valeur, photos, changer }) {
           <summary>
             <span>
               {i + 1}. {resume(item) || '(vide)'}
+              {item?.debut && item?.fin && <span class="discret"> · {periode(item.debut, item.fin)}</span>}
             </span>
           </summary>
           <Champs champs={c.fields} valeur={item ?? {}} photos={photos} changer={(v) => maj(i, v)} />

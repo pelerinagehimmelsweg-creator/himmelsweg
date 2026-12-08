@@ -55,3 +55,4 @@ test('champs d’adresse et document entier', () => {
   assert.match(ps[0], /^Texte : /);
   assert.match(ps[1], /^Bouton, Lien : /);
 });
+

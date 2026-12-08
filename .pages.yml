@@ -234,6 +234,27 @@ content:
       - name: bandeau
         label: Bandeau rouge en haut du site (laisser vide pour le masquer)
         type: string
+      - name: annonces
+        label: Annonces programmées
+        description: Chaque annonce remplace le bandeau rouge entre ses deux dates (comprises), puis disparaît toute seule. Si deux annonces se chevauchent, la première de la liste l'emporte.
+        type: object
+        list: true
+        fields:
+          - name: texte
+            label: Texte de l'annonce
+            type: string
+            required: true
+          - name: lien
+            label: Lien (facultatif, ex. /inscription/)
+            type: string
+          - name: debut
+            label: Afficher à partir du
+            type: date
+            required: true
+          - name: fin
+            label: Jusqu'au (compris)
+            type: date
+            required: true
       - name: email
         label: E-mail de contact
         type: string
