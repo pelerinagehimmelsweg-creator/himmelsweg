@@ -223,9 +223,6 @@ export function creerDemo() {
     },
     ecouterMonDossier: (ref, cb) =>
       ecouter(() => (session()?.dossierPayeur === ref ? etat.membres.filter((m) => m.dossier === ref) : []), cb),
-    async connexionGoogle() {
-      choisirSession('admin-presidente');
-    },
     async envoyerLienAdmin() {
       return { envoye: true, demo: true };
     },

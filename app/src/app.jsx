@@ -69,7 +69,7 @@ export function App({ donnees }) {
 
   // Arrivée par le lien personnel reçu par e-mail : app.himmelsweg.fr/#cle=...
   useEffect(() => {
-    // Ou lien de connexion admin à usage unique : app.himmelsweg.fr/#admin=...
+    // Ou lien admin (un seul par admin, permanent) : app.himmelsweg.fr/#admin=...
     const m = /^(cle|admin)=(.+)$/.exec(route);
     if (!m) return;
     setLienEnCours(true);
@@ -82,7 +82,7 @@ export function App({ donnees }) {
 
   if (session === undefined || lienEnCours) return <div class="chargement">Chargement…</div>;
   if (!session || session.refuse) {
-    return <Connexion donnees={donnees} erreur={erreurLien || session?.refuse} secours={route === '/secours'} />;
+    return <Connexion donnees={donnees} erreur={erreurLien || session?.refuse} />;
   }
 
   // L'app est réservée aux personnes qu'un admin a cochées (fiche → « Accès à l'application ») et aux admins.

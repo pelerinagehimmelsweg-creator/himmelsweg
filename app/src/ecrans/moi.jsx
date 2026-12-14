@@ -21,7 +21,7 @@ export function Moi({ donnees, session }) {
   const questions = useAbonnement((cb) => donnees.ecouterQuestions(cb), [donnees], []);
   const d = droits(session);
   const resp = useResponsables(donnees);
-  // Titre de la présidente ou de l'aumônier, connectés avec Google (admin) ou par leur lien de pèlerin.
+  // Titre de la présidente ou de l'aumônier, connectés par leur lien admin ou par leur lien de pèlerin.
   const titre = titreDe(resp, session.email) ?? Object.keys(RESPONSABLES).find((k) => resp[k]?.membreId && resp[k].membreId === session.id);
   const reponses = reponsesDe(session, prive);
   const visibles = questionsTriees(questions).filter((q) => q.type !== 'info' && q.type !== 'signature' && estVisible(q, session.groupe, reponses));

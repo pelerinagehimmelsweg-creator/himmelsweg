@@ -2,14 +2,7 @@
 // Les droits sont vérifiés par le serveur (firebase/firestore.rules), pas seulement ici.
 
 import { initializeApp } from 'firebase/app';
-import {
-  GoogleAuthProvider,
-  getAuth,
-  onAuthStateChanged,
-  signInWithCustomToken,
-  signInWithPopup,
-  signOut,
-} from 'firebase/auth';
+import { getAuth, onAuthStateChanged, signInWithCustomToken, signOut } from 'firebase/auth';
 import {
   addDoc,
   collection,
@@ -61,45 +54,16 @@ export function creerFirebase(config, urlScript, cleVapid) {
   };
   let stopMembre = null;
 
-  // Un admin connecté avec Google qui a aussi une fiche de pèlerin (même adresse e-mail) : le script Google
-  // ouvre la session de sa fiche, avec ses droits d'admin attachés (jeton « adminEmail »). Il a alors les deux espaces.
-  let ficheTentee = false;
-  async function versSaFiche(user) {
-    if (ficheTentee || !urlScript) return false;
-    ficheTentee = true;
-    const email = user.email.toLowerCase();
-    const trouvees = [];
-    for (const e of new Set([email, user.email])) {
-      (await getDocs(query(collection(db, 'membres'), where('email', '==', e)))).forEach((d) => trouvees.push(d));
-    }
-    const fiche = trouvees.find((d) => d.data().statut !== 'en_attente') ?? trouvees[0];
-    if (!fiche) return false;
-    const { jeton } = await script('connexionAdmin', { idToken: await user.getIdToken(), membreId: fiche.id });
-    await signInWithCustomToken(auth, jeton);
-    return true;
-  }
-
   onAuthStateChanged(auth, async (user) => {
     stopMembre?.();
     stopMembre = null;
     if (!user) return publier(null);
-    // Administrateur : connexion Google, adresse inscrite dans la collection « admins ».
+    // Ancienne connexion Google (supprimée en décembre 2026) : on la ferme, les admins entrent par leur lien admin.
     if (user.email) {
-      let estAdmin = false;
-      try {
-        estAdmin = (await getDoc(doc(db, 'admins', user.email.toLowerCase()))).exists();
-      } catch {}
-      if (estAdmin) {
-        installerQuestionnaire().catch(() => {});
-        try {
-          if (await versSaFiche(user)) return; // la session de sa fiche arrive juste après
-        } catch {}
-        return publier({ id: user.uid, prenom: user.displayName || user.email, nom: '', email: user.email, estAdmin: true, roles: [] });
-      }
       await signOut(auth);
-      return publier({ refuse: `L’adresse ${user.email} n’est pas administratrice de l’app.` });
+      return publier(null);
     }
-    // Participant : connecté par son lien personnel (ou admin entré par sa fiche), son identifiant est celui de sa fiche.
+    // Participant : connecté par son lien personnel (ou admin entré par son lien admin), son identifiant est celui de sa fiche.
     let adminEmail = '';
     let claims = {};
     try {
@@ -198,9 +162,6 @@ export function creerFirebase(config, urlScript, cleVapid) {
       if (session !== undefined) cb(session);
       return () => abonnes.delete(cb);
     },
-    async connexionGoogle() {
-      await signInWithPopup(auth, new GoogleAuthProvider());
-    },
     async connexionLien(cle) {
       const { jeton } = await script('connexion', { cle });
       await signInWithCustomToken(auth, jeton);
@@ -211,7 +172,7 @@ export function creerFirebase(config, urlScript, cleVapid) {
     lienApp: async () => (await script('lienApp', { idToken: await auth.currentUser.getIdToken() })).url,
     // Les personnes inscrites ensemble, pour celle qui a payé.
     ecouterMonDossier: (ref, cb) => liste(query(collection(db, 'membres'), where('dossier', '==', ref)), cb),
-    // Admin sans Google : un admin lui envoie (par le secrétariat) un lien de connexion à usage unique.
+    // Lien admin : un seul par admin, permanent, envoyé par e-mail depuis le secrétariat (jamais montré dans l'app).
     envoyerLienAdmin: async (email, de, plus = {}) => script('lienAdmin', { idToken: await auth.currentUser.getIdToken(), email, de, ...plus }),
     async connexionLienAdmin(cle) {
       const { jeton } = await script('connexionLienAdmin', { cle });
