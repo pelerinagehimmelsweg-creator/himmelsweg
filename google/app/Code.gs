@@ -329,7 +329,9 @@ function inscrire_(d) {
   // Invitation d'un ami : le lien porte l'identifiant du pèlerin qui invite (compté une fois l'inscription confirmée).
   const invite = /^[A-Za-z0-9_-]{1,60}$/.test(d.invite || '') && lireDocument_('membres/' + d.invite) ? d.invite : null;
   const don = config.don ? Math.min(1000000, Math.max(0, Math.round(Number(d.don) || 0))) : 0;
-  const total = totalPanier(personnes, config.tarifs, don);
+  // Prix du jour, heure de Paris (tarif de Noël jusqu'à sa date de fin, puis prix normal) : l'app ne choisit rien.
+  const maintenant = Date.now();
+  const total = totalPanier(personnes, config.tarifs, don, config.promo, maintenant);
   const ref = nouvelleCle_();
   const aujourdhui = new Date().toISOString().slice(0, 10);
   const ecritures = [];
@@ -346,6 +348,8 @@ function inscrire_(d) {
       // Toujours en attente : payée sur HelloAsso, ou confirmée par un admin si elle est gratuite.
       statut: 'en_attente',
       tarif: p.tarif,
+      // Prix payé pour cette place, figé à l'inscription (il ne change pas si le tarif de Noël se termine ensuite).
+      prix: prixTarif((config.tarifs || []).filter((x) => x.id === p.tarif)[0], config.promo, maintenant),
       dossier: ref,
     });
     if (invite) membre.invitePar = invite;
@@ -1911,11 +1915,38 @@ function erreursPersonne(questions, personne, tarifs) {
   return err;
 }
 
-/** Total du panier, en centimes (le don est en centimes). */
-function totalPanier(personnes, tarifs, don) {
+/**
+ * Jour en cours à Paris (AAAA-MM-JJ), quel que soit le fuseau de l'appareil ou du serveur.
+ * Heure d'été : du dernier dimanche de mars au dernier dimanche d'octobre, à 1 h UTC.
+ */
+function jourParis(maintenant) {
+  const t = maintenant == null ? Date.now() : Number(maintenant);
+  const an = new Date(t).getUTCFullYear();
+  const dernierDimanche = (mois) => {
+    const x = new Date(Date.UTC(an, mois + 1, 0, 1));
+    return x.getTime() - x.getUTCDay() * 86400000;
+  };
+  const ete = t >= dernierDimanche(2) && t < dernierDimanche(9);
+  return new Date(t + (ete ? 2 : 1) * 3600000).toISOString().slice(0, 10);
+}
+
+/** Tarif promotionnel (ex. « Tarif de Noël ») en cours : jusqu'au jour « fin » inclus, heure de Paris. */
+function promoEnCours(promo, maintenant) {
+  return !!(promo && /^\d{4}-\d{2}-\d{2}$/.test(String(promo.fin || '')) && jourParis(maintenant) <= promo.fin);
+}
+
+/** Prix d'un tarif aujourd'hui, en centimes : le prix promotionnel s'il y en a un et que la promotion court. */
+function prixTarif(t, promo, maintenant) {
+  if (!t) return 0;
+  if (t.montantPromo != null && t.montantPromo !== '' && promoEnCours(promo, maintenant)) return Number(t.montantPromo) || 0;
+  return Number(t.montant) || 0;
+}
+
+/** Total du panier, en centimes (le don est en centimes). Le prix de chaque place dépend du jour (promotion). */
+function totalPanier(personnes, tarifs, don, promo, maintenant) {
   const places = personnes.reduce((s, p) => {
     const t = (tarifs || []).filter((x) => x.id === p.tarif)[0];
-    return s + (t ? Number(t.montant) || 0 : 0);
+    return s + prixTarif(t, promo, maintenant);
   }, 0);
   return places + Math.max(0, Math.round(Number(don) || 0));
 }

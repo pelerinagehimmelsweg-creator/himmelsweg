@@ -92,11 +92,38 @@ function erreursPersonne(questions, personne, tarifs) {
   return err;
 }
 
-/** Total du panier, en centimes (le don est en centimes). */
-function totalPanier(personnes, tarifs, don) {
+/**
+ * Jour en cours à Paris (AAAA-MM-JJ), quel que soit le fuseau de l'appareil ou du serveur.
+ * Heure d'été : du dernier dimanche de mars au dernier dimanche d'octobre, à 1 h UTC.
+ */
+function jourParis(maintenant) {
+  const t = maintenant == null ? Date.now() : Number(maintenant);
+  const an = new Date(t).getUTCFullYear();
+  const dernierDimanche = (mois) => {
+    const x = new Date(Date.UTC(an, mois + 1, 0, 1));
+    return x.getTime() - x.getUTCDay() * 86400000;
+  };
+  const ete = t >= dernierDimanche(2) && t < dernierDimanche(9);
+  return new Date(t + (ete ? 2 : 1) * 3600000).toISOString().slice(0, 10);
+}
+
+/** Tarif promotionnel (ex. « Tarif de Noël ») en cours : jusqu'au jour « fin » inclus, heure de Paris. */
+function promoEnCours(promo, maintenant) {
+  return !!(promo && /^\d{4}-\d{2}-\d{2}$/.test(String(promo.fin || '')) && jourParis(maintenant) <= promo.fin);
+}
+
+/** Prix d'un tarif aujourd'hui, en centimes : le prix promotionnel s'il y en a un et que la promotion court. */
+function prixTarif(t, promo, maintenant) {
+  if (!t) return 0;
+  if (t.montantPromo != null && t.montantPromo !== '' && promoEnCours(promo, maintenant)) return Number(t.montantPromo) || 0;
+  return Number(t.montant) || 0;
+}
+
+/** Total du panier, en centimes (le don est en centimes). Le prix de chaque place dépend du jour (promotion). */
+function totalPanier(personnes, tarifs, don, promo, maintenant) {
   const places = personnes.reduce((s, p) => {
     const t = (tarifs || []).filter((x) => x.id === p.tarif)[0];
-    return s + (t ? Number(t.montant) || 0 : 0);
+    return s + prixTarif(t, promo, maintenant);
   }, 0);
   return places + Math.max(0, Math.round(Number(don) || 0));
 }
@@ -123,7 +150,7 @@ function versFiche(questions, groupe, reponses) {
 }
 // ---- NOYAU FIN ----
 
-export { AGE_MINIMUM, CHAMPS_FICHE, ageAu, erreursPersonne, estVide, estVisible, questionsTriees, tarifsPour, totalPanier, versFiche };
+export { AGE_MINIMUM, CHAMPS_FICHE, ageAu, erreursPersonne, estVide, estVisible, jourParis, prixTarif, promoEnCours, questionsTriees, tarifsPour, totalPanier, versFiche };
 
 export const ageDe = (reponses) => ageAu(reponses?.dateNaissance);
 
@@ -215,11 +242,13 @@ export const QUESTIONS_DEPART = [
 export const CONFIG_DEPART = {
   ouverte: true,
   tarifs: [
-    { id: 'adulte', nom: 'Adulte', montant: 5500, ageMin: 18 },
-    { id: 'jeune', nom: 'Jeune (15 à 17 ans)', montant: 3500, ageMin: 15, ageMax: 17 },
+    { id: 'adulte', nom: 'Adulte', montant: 6000, montantPromo: 5500, ageMin: 18 },
+    { id: 'jeune', nom: 'Jeune (15 à 17 ans)', montant: 4000, montantPromo: 3500, ageMin: 15, ageMax: 17 },
     { id: 'soutien', nom: 'Tarif de soutien', montant: 7000, ageMin: 18 },
     { id: 'religieux', nom: 'Prêtre, religieux ou religieuse', montant: 0, ageMin: 18 },
   ],
+  // Prix « montantPromo » des tarifs appliqués jusqu'au jour « fin » inclus (heure de Paris), puis « montant ».
+  promo: { nom: 'Tarif de Noël', fin: '2027-01-02' },
   don: true,
   reglement: 'Le règlement du pèlerinage sera publié ici par les organisateurs.',
   boutique: 'https://www.helloasso.com/associations/association-pour-le-culte-catholique-traditionnel-en-alsace/boutiques/boutique-himmelsweg',

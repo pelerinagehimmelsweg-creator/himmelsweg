@@ -7,7 +7,7 @@ import { AccueilInvite, CarteAnimee } from '../composants/accueil-invite.jsx';
 import { joursAvant } from '../donnees/modele.js';
 import logo from '../composants/logo.png';
 import { lienEspace } from './connexion.jsx';
-import { ageDe, erreursPersonne, estVisible, euros, questionsTriees, tarifsPour, totalPanier } from '../donnees/questionnaire.js';
+import { ageDe, erreursPersonne, estVisible, euros, prixTarif, promoEnCours, questionsTriees, tarifsPour, totalPanier } from '../donnees/questionnaire.js';
 
 const BROUILLON = 'himmelsweg-inscription-brouillon';
 const enDemo = () => new URLSearchParams(location.search).has('demo');
@@ -115,7 +115,9 @@ function Formulaire({ donnees }) {
   }
 
   const tarifs = config.tarifs ?? [];
-  const total = totalPanier(f.personnes, tarifs, config.don ? f.don : 0);
+  // Tarif de Noël (ou autre promotion) : prix réduits jusqu'à la date de fin incluse, heure de Paris.
+  const promo = promoEnCours(config.promo) && tarifs.some((t) => t.actif !== false && t.montantPromo != null) ? config.promo : null;
+  const total = totalPanier(f.personnes, tarifs, config.don ? f.don : 0, promo);
   const majPersonne = (i, p) => setF({ ...f, personnes: f.personnes.map((x, j) => (j === i ? p : x)) });
   const majPayeur = (k) => (e) => setF({ ...f, payeur: { ...f.payeur, [k]: e.currentTarget.value } });
 
@@ -185,6 +187,11 @@ function Formulaire({ donnees }) {
         Vendredi 7, samedi 8 et dimanche 9 mai 2027, de Scherwiller à Colmar. Vous pouvez inscrire plusieurs personnes à la
         fois (par exemple toute une famille) et payer en une seule fois sur HelloAsso.
       </p>
+      {promo && (
+        <p class="promo-bandeau">
+          <strong>{promo.nom || 'Tarif réduit'}</strong> jusqu’au {jourLong(promo.fin)} inclus.
+        </p>
+      )}
       <p class="discret">Les questions marquées d’une étoile * sont obligatoires.</p>
 
       {f.personnes.map((p, i) => (
@@ -194,6 +201,7 @@ function Formulaire({ donnees }) {
           personne={p}
           questions={triees}
           tarifs={tarifs}
+          promo={promo}
           erreurs={vivant?.parPersonne?.[i]}
           changer={(np) => majPersonne(i, np)}
           retirer={f.personnes.length > 1 ? () => setF({ ...f, personnes: f.personnes.filter((_, j) => j !== i) }) : null}
@@ -296,7 +304,7 @@ function Formulaire({ donnees }) {
                   {`${p.reponses.prenom ?? ''} ${p.reponses.nom ?? ''}`.trim() || 'Personne sans nom'}
                   {t && <small> · {t.nom}</small>}
                 </span>
-                <strong>{t ? euros(t.montant) : '—'}</strong>
+                <strong>{t ? euros(prixTarif(t, promo)) : '—'}</strong>
               </li>
             );
           })}
@@ -329,7 +337,7 @@ function Formulaire({ donnees }) {
   );
 }
 
-function CartePersonne({ numero, personne: p, questions, tarifs, erreurs = {}, changer, retirer }) {
+function CartePersonne({ numero, personne: p, questions, tarifs, promo, erreurs = {}, changer, retirer }) {
   const age = ageDe(p.reponses);
   const proposes = tarifsPour(tarifs, age);
   const nom = `${p.reponses.prenom ?? ''} ${p.reponses.nom ?? ''}`.trim();
@@ -392,8 +400,15 @@ function CartePersonne({ numero, personne: p, questions, tarifs, erreurs = {}, c
             {proposes.map((t) => (
               <label key={t.id} class={p.tarif === t.id ? 'choisi' : ''}>
                 <input type="radio" name={`tarif-${p.cle}`} checked={p.tarif === t.id} onChange={() => changer({ ...p, tarif: t.id })} />
-                <span>{t.nom}</span>
-                <strong>{t.montant ? euros(t.montant) : 'Gratuit'}</strong>
+                <span>
+                  {t.nom}
+                  {promo && t.montantPromo != null && Number(t.montantPromo) !== Number(t.montant) && (
+                    <small class="promo-tarif">
+                      {promo.nom || 'Tarif réduit'} jusqu’au {jourLong(promo.fin, false)}, puis {euros(t.montant)}
+                    </small>
+                  )}
+                </span>
+                <strong>{prixTarif(t, promo) ? euros(prixTarif(t, promo)) : 'Gratuit'}</strong>
               </label>
             ))}
           </div>
@@ -696,4 +711,10 @@ function PaiementDemo({ donnees, ref_ }) {
       </div>
     </section>
   );
+}
+
+/** « samedi 2 janvier 2027 » (ou « 2 janvier » en court) à partir de « 2027-01-02 ». */
+function jourLong(jour, complet = true) {
+  const d = new Date(`${jour}T12:00:00Z`);
+  return d.toLocaleDateString('fr-FR', complet ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' } : { day: 'numeric', month: 'long', timeZone: 'UTC' });
 }
