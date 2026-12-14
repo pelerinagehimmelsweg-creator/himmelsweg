@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { CONFIG_DEPART, QUESTIONS_DEPART } from '../../app/src/donnees/questionnaire.js';
+import { CONFIG_DEPART, QUESTIONS_DEPART, jourParis, prixTarif } from '../../app/src/donnees/questionnaire.js';
 import { NOYAUX, noyau } from './copier-noyau.mjs';
 
 const CODE = readFileSync(new URL('./Code.gs', import.meta.url), 'utf8');
@@ -344,12 +344,35 @@ const MINEURE = {
 };
 const PAYEUR = { prenom: 'Paul', nom: 'Ott', email: 'Paul@Exemple.fr' };
 
+test('tarif de Noël jusqu’au 2 janvier 23 h 59 (heure de Paris), puis prix normal, calculé par le script', () => {
+  const prixA = (iso) => {
+    const s = charger({ base: BASE_DEPART, maintenant: () => Date.parse(iso) });
+    const r = s.appeler({ action: 'inscription', personnes: [ADULTE, MINEURE], payeur: PAYEUR, don: 0, reglement: true, montant: 1 });
+    const dossier = s.lire('dossiers/' + r.ref);
+    const prix = dossier.membres.map((id) => s.lire('membres/' + id).prix);
+    return { total: s.intentions[0].corps.totalAmount, prix };
+  };
+  assert.deepEqual(prixA('2026-12-14T19:00:00Z'), { total: 5500 + 3500, prix: [5500, 3500] });
+  assert.deepEqual(prixA('2027-01-02T22:59:00Z'), { total: 5500 + 3500, prix: [5500, 3500] }); // 23 h 59 à Paris
+  assert.deepEqual(prixA('2027-01-02T23:00:00Z'), { total: 6000 + 4000, prix: [6000, 4000] }); // minuit à Paris
+  assert.deepEqual(prixA('2027-03-01T10:00:00Z'), { total: 6000 + 4000, prix: [6000, 4000] });
+});
+
+test('jour à Paris : heure d’hiver et heure d’été', () => {
+  assert.equal(jourParis(Date.parse('2027-01-02T22:59:00Z')), '2027-01-02');
+  assert.equal(jourParis(Date.parse('2027-01-02T23:00:00Z')), '2027-01-03');
+  assert.equal(jourParis(Date.parse('2027-07-01T21:59:00Z')), '2027-07-01');
+  assert.equal(jourParis(Date.parse('2027-07-01T22:00:00Z')), '2027-07-02');
+  assert.equal(prixTarif({ montant: 6000 }, CONFIG_DEPART.promo, Date.parse('2026-12-20T10:00:00Z')), 6000); // pas de prix réduit
+  assert.equal(prixTarif({ montant: 6000, montantPromo: 5500 }, null, Date.parse('2026-12-20T10:00:00Z')), 6000); // pas de promotion
+});
+
 test('les noyaux (questionnaire, e-mail groupé) sont les mêmes dans l’app et dans le script', () => {
   for (const n of NOYAUX) assert.equal(noyau(CODE, n), noyau(readFileSync(n.source, 'utf8'), n), 'Lancer : node google/app/copier-noyau.mjs');
 });
 
 test('une inscription crée les fiches et prépare le paiement HelloAsso au bon prix', () => {
-  const s = charger({ base: BASE_DEPART });
+  const s = charger({ base: BASE_DEPART, maintenant: () => Date.parse('2026-12-20T10:00:00Z') });
   const r = s.appeler({ action: 'inscription', personnes: [ADULTE, MINEURE], payeur: PAYEUR, don: 1000, reglement: true, montant: 1 });
   assert.match(r.redirectUrl, /helloasso\.com\/paiement\/1000/);
 

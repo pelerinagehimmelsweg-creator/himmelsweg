@@ -6,7 +6,7 @@ import { droits, estChoriste, sansRolesDeChapitre } from './modele.js';
 import { destinatairesEmail } from './emails.js';
 import { REPERES_EXEMPLE, TRACES_EXEMPLE } from './carte.js';
 import { PARCOURS_DEPART, REPAS_CONFIG_DEPART, compterRegimes, texteAlerte } from './equipes.js';
-import { CONFIG_DEPART, QUESTIONS_DEPART, erreursPersonne, totalPanier, versFiche } from './questionnaire.js';
+import { CONFIG_DEPART, QUESTIONS_DEPART, erreursPersonne, prixTarif, totalPanier, versFiche } from './questionnaire.js';
 import { personnaliser } from './notifications.js';
 import { emailsResponsables, peutChangerResponsables } from './responsables.js';
 
@@ -319,7 +319,7 @@ export function creerDemo() {
         throw new Error('Certaines réponses sont incomplètes.');
       }
       const donOk = etat.config.don ? Math.max(0, Math.round(Number(don) || 0)) : 0;
-      const total = totalPanier(personnes, etat.config.tarifs, donOk);
+      const total = totalPanier(personnes, etat.config.tarifs, donOk, etat.config.promo);
       const ref = `d-${Date.now().toString(36)}`;
       const ids = [];
       const noms = [];
@@ -335,6 +335,7 @@ export function creerDemo() {
           inscritLe: new Date().toISOString().slice(0, 10),
           statut: 'en_attente',
           tarif: p.tarif,
+          prix: prixTarif(etat.config.tarifs.find((t) => t.id === p.tarif), etat.config.promo),
           dossier: ref,
           ...(etat.membres.some((m) => m.id === invite) ? { invitePar: invite } : {}),
         });

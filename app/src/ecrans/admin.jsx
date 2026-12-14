@@ -1,7 +1,7 @@
 // Écrans réservés aux admins : suivi des inscriptions et paiements, éditeur du questionnaire et des tarifs.
 import { useMemo, useState } from 'preact/hooks';
 import { useAbonnement } from '../composants/base.jsx';
-import { CONDITIONS, STATUTS_DOSSIER, TYPES, euros, nomType, questionsTriees } from '../donnees/questionnaire.js';
+import { CONDITIONS, STATUTS_DOSSIER, TYPES, euros, nomType, promoEnCours, questionsTriees } from '../donnees/questionnaire.js';
 
 const dateCourte = (v) => (v ? new Date(v.seconds ? v.seconds * 1000 : v).toLocaleDateString('fr-FR') : '');
 const sansAccents = (t) =>
@@ -307,6 +307,21 @@ function Reglages({ donnees, config, setMsg }) {
 
       <h3>Tarifs</h3>
       <p class="discret">Âges au 7 mai 2027. Un tarif ne s’affiche qu’aux personnes de l’âge indiqué. Laisser vide = pas de limite.</p>
+      <div class="promo-admin">
+        <label class="tl-nom">
+          Nom du tarif réduit
+          <input value={c.promo?.nom ?? ''} placeholder="Tarif de Noël" onInput={(e) => setC({ ...c, promo: { ...c.promo, nom: e.currentTarget.value } })} />
+        </label>
+        <label>
+          Jusqu’au (inclus)
+          <input type="date" value={c.promo?.fin ?? ''} onInput={(e) => setC({ ...c, promo: { ...c.promo, fin: e.currentTarget.value } })} />
+        </label>
+      </div>
+      <p class="discret">
+        {promoEnCours(c.promo)
+          ? `En ce moment, les prix réduits s’appliquent. Dès le lendemain du ${new Date(`${c.promo.fin}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })} (heure de Paris), le prix normal s’applique tout seul. Une personne déjà inscrite garde le prix de son inscription.`
+          : 'Aucun tarif réduit en cours : le prix normal s’applique. Pour une promotion, indiquez une date de fin et un prix réduit sur les tarifs concernés.'}
+      </p>
       <div class="tarifs-admin">
         {c.tarifs.map((t, i) => (
           <div key={t.id} class={`tarif-ligne${t.actif === false ? ' inactive' : ''}`}>
@@ -315,8 +330,19 @@ function Reglages({ donnees, config, setMsg }) {
               <input value={t.nom} onInput={(e) => majTarif(i, { nom: e.currentTarget.value })} />
             </label>
             <label>
-              Prix (€)
+              Prix normal (€)
               <input type="number" min="0" step="0.5" value={t.montant / 100} onInput={(e) => majTarif(i, { montant: Math.round(Number(e.currentTarget.value) * 100) || 0 })} />
+            </label>
+            <label>
+              Prix réduit (€)
+              <input
+                type="number"
+                min="0"
+                step="0.5"
+                value={t.montantPromo == null ? '' : t.montantPromo / 100}
+                placeholder="—"
+                onInput={(e) => majTarif(i, { montantPromo: e.currentTarget.value === '' ? null : Math.round(Number(e.currentTarget.value) * 100) || 0 })}
+              />
             </label>
             <label>
               Âge min

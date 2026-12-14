@@ -135,6 +135,8 @@ button.encart { cursor: pointer; }
 .formulaire .tarifs label, .tarifs label { display: flex; align-items: center; gap: .6rem; margin: 0; padding: .6rem .8rem; border: 1.5px solid #cfc5ad; border-radius: 10px; background: var(--blanc); cursor: pointer; font-weight: 400; }
 .tarifs label span { flex: 1; }
 .tarifs label.choisi { border-color: var(--rouge); background: #fbe9e6; }
+.tarifs .promo-tarif { display: block; color: var(--rouge); font-size: .85rem; }
+.promo-bandeau { background: #fbe9e6; border-left: 3px solid var(--rouge); border-radius: 6px; padding: .6rem .8rem; }
 .tarifs input { width: 20px; height: 20px; accent-color: var(--rouge); margin: 0 !important; min-height: 0 !important; }
 .document { background: var(--creme); border-left: 3px solid var(--rouge); border-radius: 6px; padding: .6rem .8rem; margin: .2rem 0 .6rem; font-size: .97rem; }
 .signature label { font-weight: 400; }
@@ -164,10 +166,13 @@ a.encart { text-decoration: none; }
 .petit-bouton { width: 36px; height: 36px; border: 1px solid #cfc5ad; border-radius: 8px; background: var(--blanc); cursor: pointer; }
 .petit-bouton[disabled] { opacity: .35; cursor: default; }
 .tarifs-admin { display: grid; gap: .6rem; margin-bottom: .4rem; }
-.tarif-ligne { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: .4rem; align-items: end; padding-bottom: .6rem; border-bottom: 1px solid var(--creme-fonce); }
+.tarif-ligne { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr auto; gap: .4rem; align-items: end; padding-bottom: .6rem; border-bottom: 1px solid var(--creme-fonce); }
 .tarif-ligne label { font-size: .85rem; color: var(--gris); margin: 0; }
 .tarif-ligne input:not([type='checkbox']) { width: 100%; min-height: 40px; padding: .35rem .5rem; border: 1px solid #cfc5ad; border-radius: 8px; background: var(--blanc); }
 .tarif-ligne.inactive { opacity: .55; }
+.promo-admin { display: grid; grid-template-columns: 2fr 1fr; gap: .4rem; margin: .4rem 0; }
+.promo-admin label { font-size: .85rem; color: var(--gris); margin: 0; }
+.promo-admin input { width: 100%; min-height: 40px; padding: .35rem .5rem; border: 1px solid #cfc5ad; border-radius: 8px; background: var(--blanc); }
 .carte h3 { font-size: 1rem; margin: 1rem 0 .3rem; }
 .carte .champ input, .carte .champ textarea, .carte .champ select { width: 100%; min-height: 44px; padding: .5rem .7rem; border: 1px solid #cfc5ad; border-radius: 8px; background: var(--blanc); }
 .dossiers { list-style: none; margin: 0; padding: 0; }

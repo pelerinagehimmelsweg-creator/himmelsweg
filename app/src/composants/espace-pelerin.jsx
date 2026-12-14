@@ -369,7 +369,7 @@ function Fiche({ donnees, membre, questions, config, moi = false, chapitre, note
             <dt>Tarif</dt>
             <dd>
               {tarif.nom}
-              {tarif.montant > 0 ? `, ${euros(tarif.montant)}${membre.statut === 'en_attente' ? '' : ', réglé sur HelloAsso'}` : ', gratuit'}
+              {(membre.prix ?? tarif.montant) > 0 ? `, ${euros(membre.prix ?? tarif.montant)}${membre.statut === 'en_attente' ? '' : ', réglé sur HelloAsso'}` : ', gratuit'}
             </dd>
           </>
         )}
