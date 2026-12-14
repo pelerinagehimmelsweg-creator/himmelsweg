@@ -25,9 +25,9 @@ GitHub Pages, GitHub Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107
 
 **Combien de temps.** Votre lien personnel cesse de fonctionner le 31 janvier 2028. Les fiches, et en particulier les informations de santé, sont effacées au plus tard le 31 mars 2028, tableur du Drive compris. Les justificatifs de paiement sont gardés le temps exigé par la loi.
 
-**Vos droits.** Vous pouvez consulter et corriger vos réponses dans l'application (onglet Moi), et demander l'accès, la rectification ou l'effacement de vos données en écrivant à secretariat@himmelsweg.fr. En cas de difficulté, vous pouvez vous adresser à la CNIL (cnil.fr).
+**Vos droits.** Vous pouvez consulter et corriger vos réponses dans votre [espace pèlerin](/mon-espace/), et demander l'accès, la rectification ou l'effacement de vos données en écrivant à secretariat@himmelsweg.fr. En cas de difficulté, vous pouvez vous adresser à la CNIL (cnil.fr).
 
-**Cookies.** Ce site n'utilise ni cookie publicitaire ni outil de suivi. L'application garde seulement sur votre téléphone ce qu'il faut pour rester connecté et fonctionner sans réseau.
+**Cookies.** Ce site n'utilise ni cookie publicitaire ni outil de suivi. L'espace pèlerin et l'application gardent seulement sur votre appareil ce qu'il faut pour rester connecté et fonctionner sans réseau.
 
 ## Photos
 

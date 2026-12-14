@@ -498,6 +498,66 @@ test('relances après 3 puis 10 jours, puis plus rien', () => {
   assert.equal(s.emails.length, 2);
 });
 
+test('inscription abandonnée puis refaite et payée : l’ancienne est annulée, sans rappel ni fiche en double', () => {
+  let t = Date.parse('2027-01-01T10:00:00Z');
+  const payes = new Set();
+  const s = charger({ base: BASE_DEPART, maintenant: () => t, paye: (id) => payes.has(id) });
+  const vieux = s.appeler({ action: 'inscription', personnes: [ADULTE], payeur: PAYEUR, reglement: true }).ref;
+  const autre = s.appeler({ action: 'inscription', personnes: [ADULTE], payeur: { ...PAYEUR, email: 'autre@exemple.fr' }, reglement: true }).ref;
+  t += 3600000;
+  // Même personne, écrite autrement (accents, majuscules), avec en plus sa fille : cette fois payée.
+  const nouveau = s.appeler({
+    action: 'inscription',
+    personnes: [{ ...ADULTE, reponses: { ...ADULTE.reponses, prenom: 'PAUL', nom: 'Ött' } }, MINEURE],
+    payeur: PAYEUR,
+    reglement: true,
+  }).ref;
+  payes.add(Number(s.lire(`dossiers/${nouveau}`).checkoutId));
+  const fichesAvant = s.lire(`dossiers/${vieux}`).membres;
+  t += 4 * 86400000;
+  s.suivre();
+  const d = s.lire(`dossiers/${vieux}`);
+  assert.equal(d.statut, 'annule');
+  assert.equal(d.remplacePar, nouveau);
+  fichesAvant.forEach((id) => assert.ok(!s.lire(`membres/${id}`)));
+  assert.ok(!s.lire(`liens/${d.cleEspace}`));
+  // Aucun rappel pour l'ancienne ; l'adresse différente, elle, reste en attente et reçoit le sien.
+  const rappels = s.emails.filter((e) => /attend son paiement/.test(e[1]));
+  assert.deepEqual(rappels.map((e) => e[0]), ['autre@exemple.fr']);
+  assert.equal(s.lire(`dossiers/${autre}`).statut, 'en_attente');
+});
+
+test('inscription refaite pour une partie seulement des personnes : l’ancienne reste due et reçoit ses rappels', () => {
+  let t = Date.parse('2027-01-01T10:00:00Z');
+  const payes = new Set();
+  const s = charger({ base: BASE_DEPART, maintenant: () => t, paye: (id) => payes.has(id) });
+  const vieux = s.appeler({ action: 'inscription', personnes: [ADULTE, MINEURE], payeur: PAYEUR, reglement: true }).ref;
+  const nouveau = s.appeler({ action: 'inscription', personnes: [ADULTE], payeur: PAYEUR, reglement: true }).ref;
+  payes.add(Number(s.lire(`dossiers/${nouveau}`).checkoutId));
+  t += 4 * 86400000;
+  s.suivre();
+  assert.equal(s.lire(`dossiers/${vieux}`).statut, 'en_attente');
+  assert.equal(s.lire(`dossiers/${vieux}`).relances, 1);
+});
+
+test('limite Gmail du jour atteinte : les liens non partis repartent plus tard, sans double envoi', () => {
+  let paye = false;
+  const s = charger({ base: BASE_DEPART, paye: () => paye, quotaEmails: 1 });
+  const { ref } = s.appeler({ action: 'inscription', personnes: [ADULTE, MINEURE], payeur: PAYEUR, reglement: true });
+  paye = true;
+  s.appeler({ action: 'verifier', ref });
+  assert.deepEqual(s.emails.map((e) => e[0]), ['paul@exemple.fr']);
+  assert.notEqual(s.lire(`dossiers/${ref}`).liensEnvoyes, true);
+  s.suivre();
+  assert.equal(s.emails.length, 1);
+  s.quota.reste = 100; // le lendemain
+  s.suivre();
+  assert.deepEqual(s.emails.map((e) => e[0]), ['paul@exemple.fr', 'francoise@exemple.fr']);
+  assert.equal(s.lire(`dossiers/${ref}`).liensEnvoyes, true);
+  s.suivre();
+  assert.equal(s.emails.length, 2);
+});
+
 test('paiement validé à la main par un admin : le suivi envoie les liens', () => {
   const s = charger({ base: BASE_DEPART });
   const { ref } = s.appeler({ action: 'inscription', personnes: [ADULTE], payeur: PAYEUR, reglement: true });

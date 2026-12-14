@@ -547,11 +547,6 @@ function suivre() {
     console.error('Notifications programmées : ' + err.message);
   }
   try {
-    envoyerEmailsEnAttente_();
-  } catch (err) {
-    console.error('E-mails groupés : ' + err.message);
-  }
-  try {
     rappelsBilan_();
   } catch (err) {
     console.error('Questionnaire de fin : ' + err.message);
@@ -562,12 +557,20 @@ function suivre() {
     console.error('Tableur du Drive : ' + err.message);
   }
   const maintenant = Date.now();
-  listerCollection_('dossiers').forEach((dossier) => {
+  // Les plus récentes d'abord : une inscription refaite et payée est vue réglée avant l'ancienne qu'elle remplace.
+  const tous = listerCollection_('dossiers').sort((a, b) => new Date(b.cree).getTime() - new Date(a.cree).getTime());
+  tous.forEach((dossier) => {
     const ref = dossier.id;
     try {
       if (dossier.statut === 'en_attente') {
         const etat = etatPaiement_(ref, dossier);
         if (etat.statut !== 'en_attente') return;
+        // Abandonnée puis refaite et réglée : on annule l'ancienne, sans rappel.
+        const remplacante = inscriptionRemplacante(dossier, tous);
+        if (remplacante) {
+          remplacerDossier_(ref, dossier, remplacante);
+          return;
+        }
         const jours = (maintenant - new Date(dossier.cree).getTime()) / 86400000;
         const n = dossier.relances || 0;
         if (n < RELANCES_JOURS.length && jours >= RELANCES_JOURS[n]) {
@@ -585,6 +588,65 @@ function suivre() {
       console.error('Inscription ' + ref + ' : ' + err.message);
     }
   });
+  // Après les liens des nouveaux inscrits, qui passent en premier dans la limite Gmail du jour.
+  try {
+    envoyerEmailsEnAttente_();
+  } catch (err) {
+    console.error('E-mails groupés : ' + err.message);
+  }
+}
+
+const normaliserNom_ = (n) =>
+  String(n || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z]+/g, ' ')
+    .trim();
+
+/**
+ * Inscription en attente refaite ensuite par la même personne et réglée : renvoie la réf. de la nouvelle.
+ * Seulement si TOUTES les personnes de l'ancienne se retrouvent dans des inscriptions réglées
+ * de la même adresse de payeur (sinon, quelqu'un reste vraiment à payer : les rappels continuent).
+ */
+function inscriptionRemplacante(dossier, dossiers) {
+  const email = String((dossier.payeur && dossier.payeur.email) || '').trim().toLowerCase();
+  if (!email || dossier.statut !== 'en_attente') return null;
+  const reglees = (dossiers || []).filter(
+    (x) =>
+      x.id !== dossier.id &&
+      ['paye', 'gratuit', 'valide_main'].indexOf(x.statut) !== -1 &&
+      String((x.payeur && x.payeur.email) || '').trim().toLowerCase() === email,
+  );
+  if (!reglees.length) return null;
+  const noms = {};
+  reglees.forEach((x) => (x.noms || []).forEach((n) => (noms[normaliserNom_(n)] = x.id)));
+  const siens = (dossier.noms || []).map(normaliserNom_).filter(Boolean);
+  if (!siens.length || siens.some((n) => !noms[n])) return null;
+  return noms[siens[0]];
+}
+
+/** Annule l'inscription abandonnée : ses fiches en double sont effacées, comme « Annuler » dans l'app. */
+function remplacerDossier_(ref, dossier, remplacante) {
+  const ecritures = [];
+  (dossier.membres || []).forEach((id) => {
+    const lien = lireDocument_(`membres/${id}/admin/lien`);
+    if (lien && lien.cle) ecritures.push({ delete: nomDocument_('liens/' + lien.cle) });
+    ecritures.push(
+      { delete: nomDocument_(`membres/${id}/admin/lien`) },
+      { delete: nomDocument_(`membres/${id}/prive/fiche`) },
+      { delete: nomDocument_('membres/' + id) },
+    );
+  });
+  if (dossier.cleEspace) ecritures.push({ delete: nomDocument_('liens/' + dossier.cleEspace) });
+  ecritures.push(
+    ecriture_(
+      'dossiers/' + ref,
+      { statut: 'annule', annuleLe: new Date(), remplacePar: remplacante, motif: 'Refaite et réglée dans une autre inscription' },
+      { champs: ['statut', 'annuleLe', 'remplacePar', 'motif'] },
+    ),
+  );
+  enregistrer_(ecritures);
 }
 
 /**
@@ -616,35 +678,53 @@ function rappelsBilan_() {
   modifier_('config/bilan', { relance: true });
 }
 
-/** Envoie à chaque personne du dossier son lien personnel, une seule fois. */
+const limiteGmail_ = (err) => /too many times|trop de fois|quota/i.test(String((err && err.message) || err));
+
+/**
+ * Envoie à chaque personne du dossier son lien personnel, une seule fois.
+ * Si Gmail a atteint sa limite du jour, on s'arrête là : le suivi des 15 minutes reprend
+ * plus tard avec ceux qui n'ont rien reçu (liensFaits garde ceux déjà servis, sans double envoi).
+ */
 function envoyerLiensDuDossier_(ref) {
   const verrou = LockService.getScriptLock();
   verrou.waitLock(20000);
   try {
     const dossier = lireDocument_('dossiers/' + ref);
     if (!dossier || dossier.liensEnvoyes) return;
+    const faits = (dossier.liensFaits || []).slice();
     let payeurInscrit = false;
+    let bloque = false;
+    const servir = (qui, envoi, quoi) => {
+      if (bloque || faits.indexOf(qui) !== -1) return;
+      try {
+        envoi();
+        faits.push(qui);
+      } catch (err) {
+        if (limiteGmail_(err)) {
+          bloque = true;
+          console.error('Limite Gmail du jour atteinte : ' + quoi + ' partira au prochain passage.');
+        } else {
+          // Adresse refusée par Gmail… : inutile de réessayer, le lien reste visible dans l'app (fiche du pèlerin).
+          faits.push(qui);
+          console.error('E-mail non envoyé (' + quoi + ') : ' + err.message + ' (lien visible dans l’app, fiche du pèlerin).');
+        }
+      }
+    };
     dossier.membres.forEach((id) => {
       const membre = lireDocument_('membres/' + id);
       const lien = lireDocument_(`membres/${id}/admin/lien`);
       const email = (membre && membre.email) || dossier.payeur.email;
       if (!membre || !lien || !lien.cle || !email) return;
       if (String(email).trim().toLowerCase() === dossier.payeur.email) payeurInscrit = true;
-      try {
-        envoyerLien_(Object.assign({}, membre, { email }), lien.cle);
-      } catch (err) {
-        console.error('E-mail non envoyé à ' + email + ' : ' + err.message + ' (lien visible dans l’app, fiche du pèlerin).');
-      }
+      servir(id, () => envoyerLien_(Object.assign({}, membre, { email }), lien.cle), 'lien de ' + email);
     });
     // La personne qui a payé sans venir elle-même (un parent…) reçoit le lien de l'espace de ceux qu'elle a inscrits.
-    if (!payeurInscrit) {
-      try {
-        envoyerLienPayeur_(dossier, cleEspace_(ref, dossier));
-      } catch (err) {
-        console.error('E-mail du payeur non envoyé : ' + err.message);
-      }
+    if (!payeurInscrit) servir('payeur', () => envoyerLienPayeur_(dossier, cleEspace_(ref, dossier)), 'lien du payeur');
+    if (bloque) {
+      modifier_('dossiers/' + ref, { liensFaits: faits });
+      return;
     }
-    const ecritures = [ecriture_('dossiers/' + ref, { liensEnvoyes: true }, { champs: ['liensEnvoyes'] })];
+    const ecritures = [ecriture_('dossiers/' + ref, { liensEnvoyes: true, liensFaits: faits }, { champs: ['liensEnvoyes', 'liensFaits'] })];
     // Une seule fois par inscription : le pèlerin qui a invité voit « n amis inscrits grâce à vous ».
     if (dossier.invitePar && lireDocument_('membres/' + dossier.invitePar)) {
       ecritures.push({

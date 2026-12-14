@@ -8,6 +8,6 @@ L'inscription se fait uniquement en ligne. Vous pouvez inscrire plusieurs person
 
 **[S'inscrire en ligne →](https://app.himmelsweg.fr/inscription)**
 
-Après le paiement, chaque personne inscrite reçoit par e-mail son lien personnel vers l'application du pèlerinage.
+Après le paiement, chaque personne inscrite reçoit par e-mail son lien personnel vers son [espace pèlerin](/mon-espace/) : informations pratiques, horaires, chants et prières, et sa fiche d'inscription à corriger si besoin.
 
 Une question avant de vous inscrire ? Consultez les [informations pratiques](/informations-pratiques/) ou écrivez à secretariat@himmelsweg.fr.

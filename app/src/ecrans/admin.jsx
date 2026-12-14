@@ -4,11 +4,17 @@ import { useAbonnement } from '../composants/base.jsx';
 import { CONDITIONS, STATUTS_DOSSIER, TYPES, euros, nomType, questionsTriees } from '../donnees/questionnaire.js';
 
 const dateCourte = (v) => (v ? new Date(v.seconds ? v.seconds * 1000 : v).toLocaleDateString('fr-FR') : '');
+const sansAccents = (t) =>
+  String(t ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
 const MODES = ['Chèque', 'Espèces', 'Virement', 'Gratuit (décision des responsables)'];
 
 export function AdminInscriptions({ donnees }) {
   const dossiers = useAbonnement((cb) => donnees.ecouterDossiers(cb), [donnees], null);
   const [filtre, setFiltre] = useState('en_attente');
+  const [cherche, setCherche] = useState('');
   const [msg, setMsg] = useState('');
 
   if (dossiers === null) return <p class="discret">Chargement…</p>;
@@ -19,7 +25,10 @@ export function AdminInscriptions({ donnees }) {
   const attente = (d) => d.statut === 'en_attente';
   const aValider = (d) => d.statut === 'a_valider';
   const regle = (d) => ['paye', 'gratuit', 'valide_main'].includes(d.statut);
-  const liste = tries.filter((d) => !filtre || (filtre === 'regle' ? regle(d) : d.statut === filtre));
+  const q = sansAccents(cherche.trim());
+  // Une recherche porte sur toutes les inscriptions, quel que soit le filtre : nom d'un pèlerin, du payeur ou son e-mail.
+  const trouve = (d) => sansAccents([...(d.noms ?? []), d.payeur?.prenom, d.payeur?.nom, d.payeur?.email].join(' ')).includes(q);
+  const liste = q ? tries.filter(trouve) : tries.filter((d) => !filtre || (filtre === 'regle' ? regle(d) : d.statut === filtre));
 
   const valider = async (d, mode) => {
     if (!mode) return;
@@ -59,8 +68,9 @@ export function AdminInscriptions({ donnees }) {
         </div>
       </div>
       <p class="discret">
-        Les inscriptions non payées reçoivent un rappel par e-mail après 3 jours, puis après 10 jours. Un paiement par chèque ou
-        en espèces se valide ici : les liens vers l’app partent alors automatiquement. Une inscription gratuite (prêtre, religieux)
+        Les inscriptions non payées reçoivent un rappel par e-mail après 3 jours, puis après 10 jours. Si la personne a refait son
+        inscription et l’a payée, l’ancienne est annulée toute seule, sans rappel. Un paiement par chèque ou en espèces se valide
+        ici : les liens vers l’espace pèlerin partent alors automatiquement. Une inscription gratuite (prêtre, religieux)
         attend votre confirmation avant que ses liens partent : vérifiez qu’elle est bien attendue.
       </p>
       {msg && (
@@ -69,7 +79,14 @@ export function AdminInscriptions({ donnees }) {
         </p>
       )}
       <div class="filtres">
-        <select value={filtre} onChange={(e) => setFiltre(e.currentTarget.value)} aria-label="Filtre">
+        <input
+          type="search"
+          value={cherche}
+          onInput={(e) => setCherche(e.currentTarget.value)}
+          placeholder="Rechercher un nom ou un e-mail…"
+          aria-label="Rechercher une inscription"
+        />
+        <select value={filtre} onChange={(e) => setFiltre(e.currentTarget.value)} aria-label="Filtre" disabled={!!q}>
           <option value="en_attente">En attente de paiement ({dossiers.filter(attente).length})</option>
           <option value="a_valider">Gratuites à confirmer ({dossiers.filter(aValider).length})</option>
           <option value="regle">Réglées ({dossiers.filter(regle).length})</option>
@@ -91,6 +108,10 @@ export function AdminInscriptions({ donnees }) {
               {d.mode && ` · ${d.mode}`}
               {attente(d) && d.relances ? ` · ${d.relances} rappel${d.relances > 1 ? 's' : ''} envoyé${d.relances > 1 ? 's' : ''}` : ''}
             </p>
+            {d.motif && <p class="discret">{d.motif}.</p>}
+            {regle(d) && !d.liensEnvoyes && donnees.mode !== 'demo' && (
+              <p class="discret">E-mail de confirmation pas encore parti : il part au prochain passage (toutes les 15 minutes, ou demain si la limite de Gmail est atteinte).</p>
+            )}
             {d.statut !== 'annule' && (
               <button
                 type="button"
@@ -127,7 +148,7 @@ export function AdminInscriptions({ donnees }) {
           </li>
         ))}
       </ul>
-      {liste.length === 0 && <p class="discret">Aucune inscription ici.</p>}
+      {liste.length === 0 && <p class="discret">{q ? 'Aucune inscription ne correspond à cette recherche.' : 'Aucune inscription ici.'}</p>}
     </>
   );
 }
