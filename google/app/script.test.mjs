@@ -425,7 +425,7 @@ test('paiement reçu : fiches inscrites et un lien par personne, une seule fois'
   );
   const [, sujet, texte, options] = s.emails[1];
   assert.match(sujet, /Françoise/);
-  assert.match(texte, /https:\/\/app\.himmelsweg\.fr\/#cle=[A-Za-z0-9_-]{32}/);
+  assert.match(texte, /https:\/\/himmelsweg\.fr\/mon-espace\/#cle=[A-Za-z0-9_-]{32}/);
   assert.equal(options.from, 'secretariat@himmelsweg.fr');
   s.suivre();
   s.appeler({ action: 'verifier', ref });
@@ -980,4 +980,90 @@ test('tableur du Drive : mis à la corbeille après le 31 mars 2028, comme promi
   assert.equal(s.majTableur(), null);
   assert.equal(s.fichiers.get(id).corbeille, true);
   assert.equal(s.props.TABLEUR_ID, undefined);
+});
+
+const jetonDe = (r) => JSON.parse(Buffer.from(r.jeton.split('.')[1], 'base64url'));
+
+test('espace pèlerin : la clé rendue à l’inscription n’ouvre rien avant le paiement, puis ouvre la fiche du payeur avec tout le dossier', () => {
+  let paye = false;
+  const s = charger({ base: BASE_DEPART, paye: () => paye });
+  const { ref, cleEspace } = s.appeler({ action: 'inscription', personnes: [ADULTE, MINEURE], payeur: PAYEUR, reglement: true });
+  assert.match(cleEspace, /^[A-Za-z0-9_-]{32}$/);
+  const avant = s.appeler({ action: 'connexion', cle: cleEspace });
+  assert.equal(avant.jeton, undefined);
+  assert.match(avant.erreur, /paiement/);
+  paye = true;
+  s.appeler({ action: 'verifier', ref });
+  const d = s.lire(`dossiers/${ref}`);
+  const j = jetonDe(s.appeler({ action: 'connexion', cle: cleEspace }));
+  // Paul (même adresse que le payeur) : sa propre fiche, et le droit de voir celle de Françoise.
+  assert.equal(j.uid, d.membres[0]);
+  assert.deepEqual(j.claims, { dossier: ref });
+  // Françoise, par son propre lien : sa fiche seule.
+  const cleF = s.lire(`membres/${d.membres[1]}/admin/lien`).cle;
+  const jf = jetonDe(s.appeler({ action: 'connexion', cle: cleF }));
+  assert.equal(jf.uid, d.membres[1]);
+  assert.equal(jf.claims, undefined);
+  // Paul, par son lien personnel : lui aussi voit le dossier.
+  const cleP = s.lire(`membres/${d.membres[0]}/admin/lien`).cle;
+  assert.deepEqual(jetonDe(s.appeler({ action: 'connexion', cle: cleP })).claims, { dossier: ref });
+  // Les e-mails mènent à l'espace, pas à l'app ; Paul est inscrit : pas d'e-mail « payeur » en plus.
+  assert.equal(s.emails.length, 2);
+  s.emails.forEach((e) => assert.ok(e[2].includes('https://himmelsweg.fr/mon-espace/#cle=') && !e[2].includes('app.himmelsweg.fr')));
+});
+
+test('espace pèlerin : un parent qui inscrit son enfant sans venir reçoit le lien de l’espace « payeur »', () => {
+  const s = charger({ base: BASE_DEPART, paye: () => true });
+  const parent = { prenom: 'Anne', nom: 'Ott', email: 'anne@exemple.fr' };
+  const { ref, cleEspace } = s.appeler({ action: 'inscription', personnes: [MINEURE], payeur: parent, reglement: true });
+  s.appeler({ action: 'verifier', ref });
+  assert.deepEqual(s.emails.map((e) => e[0]).sort(), ['anne@exemple.fr', 'francoise@exemple.fr']);
+  const mail = s.emails.find((e) => e[0] === 'anne@exemple.fr');
+  assert.ok(mail[2].includes('#cle=' + cleEspace));
+  const j = jetonDe(s.appeler({ action: 'connexion', cle: cleEspace }));
+  assert.ok(j.uid.startsWith('payeur-'));
+  assert.deepEqual(j.claims, { dossier: ref, prenom: 'Anne' });
+});
+
+test('espace pèlerin : lien perdu, renvoyé seulement à l’adresse inscrite, réponse identique sinon, 3 fois par heure', () => {
+  const s = charger({ base: BASE_DEPART, paye: () => true });
+  const { ref } = s.appeler({ action: 'inscription', personnes: [ADULTE, MINEURE], payeur: PAYEUR, reglement: true });
+  s.appeler({ action: 'verifier', ref });
+  const n = s.emails.length;
+  assert.deepEqual(s.appeler({ action: 'lienEspace', email: 'inconnu@exemple.fr' }), { envoye: true });
+  assert.equal(s.emails.length, n);
+  assert.deepEqual(s.appeler({ action: 'lienEspace', email: ' Francoise@exemple.FR ' }), { envoye: true });
+  assert.equal(s.emails.length, n + 1);
+  const [a, sujet, texte, options] = s.emails.at(-1);
+  assert.equal(a, 'francoise@exemple.fr');
+  assert.match(sujet, /espace pèlerin/);
+  const cleF = s.lire(`membres/${s.lire(`dossiers/${ref}`).membres[1]}/admin/lien`).cle;
+  assert.ok(texte.includes('https://himmelsweg.fr/mon-espace/#cle=' + cleF));
+  assert.ok(options.htmlBody.includes('Ouvrir mon espace'));
+  s.appeler({ action: 'lienEspace', email: 'francoise@exemple.fr' });
+  s.appeler({ action: 'lienEspace', email: 'francoise@exemple.fr' });
+  s.appeler({ action: 'lienEspace', email: 'francoise@exemple.fr' });
+  assert.equal(s.emails.length, n + 3);
+  assert.ok(s.appeler({ action: 'lienEspace', email: 'pas une adresse' }).erreur);
+});
+
+test('espace pèlerin : lien perdu d’une inscription pas encore payée, rien n’est envoyé', () => {
+  const s = charger({ base: BASE_DEPART });
+  s.appeler({ action: 'inscription', personnes: [MINEURE], payeur: PAYEUR, reglement: true });
+  s.appeler({ action: 'lienEspace', email: 'paul@exemple.fr' });
+  s.appeler({ action: 'lienEspace', email: 'francoise@exemple.fr' });
+  assert.equal(s.emails.length, 0);
+});
+
+test('bouton « Ouvrir l’application » : seulement pour les personnes cochées par un admin', () => {
+  const base = {
+    'membres/pel1': { prenom: 'Paul', statut: 'inscrit', app: true },
+    'membres/pel1/admin/lien': { cle: 'ClePaul_123456789012' },
+    'membres/pel2': { prenom: 'Anne', statut: 'inscrit' },
+    'membres/pel2/admin/lien': { cle: 'CleAnne_123456789012' },
+  };
+  const s = charger({ base, sessions: { 'jeton-pel1': { localId: 'pel1' }, 'jeton-pel2': { localId: 'pel2' } } });
+  assert.deepEqual(s.appeler({ action: 'lienApp', idToken: 'jeton-pel1' }), { url: 'https://app.himmelsweg.fr/#cle=ClePaul_123456789012' });
+  assert.match(s.appeler({ action: 'lienApp', idToken: 'jeton-pel2' }).erreur, /n’est pas ouverte/);
+  assert.ok(s.appeler({ action: 'lienApp', idToken: 'faux' }).erreur);
 });

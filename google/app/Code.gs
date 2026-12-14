@@ -24,6 +24,8 @@
 
 const PROJET_FIREBASE = 'himmelsweg-cbd26';
 const ADRESSE_APP = 'https://app.himmelsweg.fr';
+// Espace pèlerin sur le site : là où mènent les liens personnels (l'app est réservée aux personnes cochées par un admin).
+const ADRESSE_ESPACE = 'https://himmelsweg.fr/mon-espace/';
 const EXPEDITEUR = 'secretariat@himmelsweg.fr';
 const API_HELLOASSO = 'https://api.helloasso.com';
 const FIRESTORE = `https://firestore.googleapis.com/v1/projects/${PROJET_FIREBASE}/databases/(default)/documents`;
@@ -73,6 +75,8 @@ function doPost(e) {
     if (demande.action === 'connexionAdmin') return json_(connexionAdmin_(demande));
     if (demande.action === 'lienAdmin') return json_(lienAdmin_(demande));
     if (demande.action === 'connexionLienAdmin') return json_(connexionLienAdmin_(demande));
+    if (demande.action === 'lienEspace') return json_(lienEspace_(demande));
+    if (demande.action === 'lienApp') return json_(lienApp_(demande));
     if (demande.action === 'inscription') return json_(inscrire_(demande));
     if (demande.action === 'payer') return json_(payer_(demande.ref));
     if (demande.action === 'verifier') return json_(verifier_(demande.ref));
@@ -104,8 +108,116 @@ function connexion_(demande) {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(demande.cle || '')) return { erreur: 'Demande invalide.' };
   if (Date.now() > new Date(LIENS_JUSQU_A).getTime()) return { erreur: 'Le pèlerinage est terminé : ce lien n’est plus valable. Pour une nouvelle édition, inscrivez-vous à nouveau.' };
   const lien = lireDocument_('liens/' + demande.cle);
+  if (lien && lien.dossier) return connexionPayeur_(lien.dossier);
   if (!lien || !lien.membreId) return { erreur: 'Ce lien n’est plus valable. Demandez-en un nouveau au secrétariat.' };
-  return { jeton: jetonDeConnexion_(lien.membreId) };
+  const membre = lireDocument_('membres/' + lien.membreId);
+  return { jeton: jetonDeConnexion_(lien.membreId, droitsDossier_(membre)) };
+}
+
+// Inscription payée ou confirmée : les fiches s'ouvrent. Avant, ni les liens ni l'espace ne donnent accès.
+const DOSSIER_OUVERT_ = (dossier) => !!dossier && ['en_attente', 'a_valider', 'annule'].indexOf(dossier.statut) === -1;
+
+/**
+ * La personne qui a payé voit aussi les fiches de tous ceux qu'elle a inscrits (parent et enfants…).
+ * Sa session porte alors « dossier » : l'identifiant de l'inscription, vérifié par les règles de la base.
+ */
+function droitsDossier_(membre) {
+  if (!membre || !membre.dossier) return undefined;
+  const dossier = lireDocument_('dossiers/' + membre.dossier);
+  if (!DOSSIER_OUVERT_(dossier) || (dossier.membres || []).length < 2) return undefined;
+  return String(membre.email || '').trim().toLowerCase() === dossier.payeur.email ? { dossier: membre.dossier } : undefined;
+}
+
+/**
+ * Lien de la personne qui a payé (espace « payeur ») : si elle est elle-même inscrite (même adresse), on ouvre sa fiche ;
+ * sinon (un parent qui inscrit ses enfants sans venir), une session sans fiche, qui voit les personnes inscrites.
+ */
+function connexionPayeur_(ref) {
+  const dossier = lireDocument_('dossiers/' + ref);
+  if (!dossier) return { erreur: 'Ce lien n’est plus valable. Demandez-en un nouveau au secrétariat.' };
+  if (!DOSSIER_OUVERT_(dossier)) {
+    return { erreur: dossier.statut === 'a_valider'
+      ? 'Votre espace s’ouvrira dès que le secrétariat aura confirmé l’inscription. Vous recevrez un e-mail.'
+      : 'Votre espace s’ouvrira dès réception du paiement (quelques minutes). Vous recevrez aussi un e-mail.' };
+  }
+  const plusieurs = (dossier.membres || []).length > 1;
+  for (const id of dossier.membres || []) {
+    const m = lireDocument_('membres/' + id);
+    if (m && String(m.email || '').trim().toLowerCase() === dossier.payeur.email) {
+      return { jeton: jetonDeConnexion_(id, plusieurs ? { dossier: ref } : undefined) };
+    }
+  }
+  return { jeton: jetonDeConnexion_('payeur-' + ref.slice(0, 40), { dossier: ref, prenom: String(dossier.payeur.prenom || '').slice(0, 40) }) };
+}
+
+/** Clé du lien « payeur » d'une inscription, créée la première fois. */
+function cleEspace_(ref, dossier) {
+  if (dossier.cleEspace) return dossier.cleEspace;
+  const cle = nouvelleCle_();
+  enregistrer_([
+    ecriture_('liens/' + cle, { dossier: ref, cree: new Date() }),
+    ecriture_('dossiers/' + ref, { cleEspace: cle }, { champs: ['cleEspace'] }),
+  ]);
+  dossier.cleEspace = cle;
+  return cle;
+}
+
+/**
+ * Lien perdu : la personne tape son adresse dans l'espace et reçoit ses liens par e-mail (fiches à cette adresse,
+ * et l'espace des personnes qu'elle a inscrites). La réponse est toujours la même, pour ne rien révéler.
+ */
+const LIEN_ESPACE_PAR_HEURE = 3;
+function lienEspace_(d) {
+  const email = String(d.email || '').trim().toLowerCase();
+  const reponse = { envoye: true };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) throw refus_('Adresse e-mail invalide.');
+  if (Date.now() > new Date(LIENS_JUSQU_A).getTime()) return reponse;
+  const cache = CacheService.getScriptCache();
+  const cleCache = 'lienEspace_' + Utilities.base64EncodeWebSafe(email).slice(0, 200);
+  const n = Number(cache.get(cleCache) || 0);
+  if (n >= LIEN_ESPACE_PAR_HEURE) return reponse;
+  cache.put(cleCache, String(n + 1), 3600);
+  const verrou = LockService.getScriptLock();
+  verrou.waitLock(20000);
+  try {
+    const liens = [];
+    const vus = {};
+    listerCollection_('membres')
+      .filter((m) => String(m.email || '').trim().toLowerCase() === email && m.statut !== 'en_attente')
+      .forEach((m) => {
+        const l = lireDocument_(`membres/${m.id}/admin/lien`);
+        if (!l || !l.cle) return;
+        vus[m.id] = true;
+        liens.push({ nom: (m.prenom + ' ' + (m.nom || '')).trim(), url: ADRESSE_ESPACE + '#cle=' + l.cle });
+      });
+    // Personnes inscrites par cette adresse, sans fiche à son nom : l'espace « payeur ».
+    listerCollection_('dossiers')
+      .filter((x) => x.payeur && x.payeur.email === email && DOSSIER_OUVERT_(x) && !(x.membres || []).some((id) => vus[id]))
+      .forEach((x) => liens.push({ nom: 'Les personnes que vous avez inscrites (' + (x.noms || []).join(', ') + ')', url: ADRESSE_ESPACE + '#cle=' + cleEspace_(x.id, x) }));
+    if (!liens.length) return reponse;
+    const texte = [
+      'Bonjour,',
+      '',
+      liens.length > 1 ? 'Voici les liens personnels demandés pour l’espace pèlerin Himmelsweg :' : 'Voici votre lien personnel vers votre espace pèlerin Himmelsweg :',
+      '',
+    ];
+    liens.forEach((l) => texte.push(liens.length > 1 ? l.nom + ' :' : '', l.url, ''));
+    texte.push('Ce lien est personnel : merci de ne pas le transmettre.', 'Vous n’avez rien demandé ? Ignorez simplement ce message.', '', 'Le secrétariat du pèlerinage Himmelsweg');
+    envoyer_(email, 'Votre lien vers l’espace pèlerin Himmelsweg', texte.filter((l, i) => l !== '' || texte[i - 1] !== '').join('\n'), liens.length === 1 ? liens[0].url : null, 'Ouvrir mon espace');
+  } finally {
+    verrou.releaseLock();
+  }
+  return reponse;
+}
+
+/** Bouton « Ouvrir l'application » de l'espace : seulement pour les personnes cochées par un admin. */
+function lienApp_(d) {
+  const appelant = qui_(d.idToken);
+  const m = appelant.uid ? lireDocument_('membres/' + appelant.uid) : null;
+  if (!m || m.app !== true) throw refus_('L’application n’est pas ouverte pour vous. Tout est dans votre espace.');
+  const l = lireDocument_(`membres/${appelant.uid}/admin/lien`);
+  if (!l || !l.cle) throw refus_('Lien introuvable : écrivez au secrétariat.');
+  return { url: ADRESSE_APP + '/#cle=' + l.cle };
 }
 
 /**
@@ -258,11 +370,16 @@ function inscrire_(d) {
     liensEnvoyes: false,
   };
   if (invite) dossier.invitePar = invite;
+  // Lien de l'espace pèlerin rendu au navigateur qui inscrit : la page « Merci » y mène dès le paiement reçu
+  // (il ne donne accès à rien avant : voir connexionPayeur_).
+  const cleEspace = nouvelleCle_();
+  dossier.cleEspace = cleEspace;
+  ecritures.push(ecriture_('liens/' + cleEspace, { dossier: ref, cree: new Date() }));
   ecritures.unshift(ecriture_('dossiers/' + ref, dossier, { existe: false }));
   enregistrer_(ecritures);
 
-  if (total === 0) return { ref, gratuit: true, aValider: true };
-  return { ref, redirectUrl: nouveauPaiement_(ref, dossier) };
+  if (total === 0) return { ref, gratuit: true, aValider: true, cleEspace };
+  return { ref, redirectUrl: nouveauPaiement_(ref, dossier), cleEspace };
 }
 
 /** Pas plus de 5 inscriptions par heure avec la même adresse de payeur (robots, doubles clics). */
@@ -499,17 +616,27 @@ function envoyerLiensDuDossier_(ref) {
   try {
     const dossier = lireDocument_('dossiers/' + ref);
     if (!dossier || dossier.liensEnvoyes) return;
+    let payeurInscrit = false;
     dossier.membres.forEach((id) => {
       const membre = lireDocument_('membres/' + id);
       const lien = lireDocument_(`membres/${id}/admin/lien`);
       const email = (membre && membre.email) || dossier.payeur.email;
       if (!membre || !lien || !lien.cle || !email) return;
+      if (String(email).trim().toLowerCase() === dossier.payeur.email) payeurInscrit = true;
       try {
         envoyerLien_(Object.assign({}, membre, { email }), lien.cle);
       } catch (err) {
         console.error('E-mail non envoyé à ' + email + ' : ' + err.message + ' (lien visible dans l’app, fiche du pèlerin).');
       }
     });
+    // La personne qui a payé sans venir elle-même (un parent…) reçoit le lien de l'espace de ceux qu'elle a inscrits.
+    if (!payeurInscrit) {
+      try {
+        envoyerLienPayeur_(dossier, cleEspace_(ref, dossier));
+      } catch (err) {
+        console.error('E-mail du payeur non envoyé : ' + err.message);
+      }
+    }
     const ecritures = [ecriture_('dossiers/' + ref, { liensEnvoyes: true }, { champs: ['liensEnvoyes'] })];
     // Une seule fois par inscription : le pèlerin qui a invité voit « n amis inscrits grâce à vous ».
     if (dossier.invitePar && lireDocument_('membres/' + dossier.invitePar)) {
@@ -1056,18 +1183,17 @@ function nouvelleCle_() {
 }
 
 function envoyerLien_(membre, cle) {
-  const lien = `${ADRESSE_APP}/#cle=${cle}`;
+  const lien = `${ADRESSE_ESPACE}#cle=${cle}`;
   const texte = [
     membre.prenom ? `Bonjour ${membre.prenom},` : 'Bonjour,',
     '',
     'Votre inscription au pèlerinage Himmelsweg des 7, 8 et 9 mai 2027 est confirmée. Merci !',
     '',
-    'Voici votre lien personnel vers l’application du pèlerinage :',
+    'Voici votre lien personnel vers votre espace pèlerin :',
     lien,
     '',
-    'Ouvrez-le sur votre téléphone : l’application s’ouvre directement, sans mot de passe.',
-    'Ajoutez-la ensuite à votre écran d’accueil : elle fonctionnera même sans réseau pendant la marche.',
-    'Vous y trouverez la liste d’affaires, les horaires, le transport et tout ce qu’il faut savoir,',
+    'Il s’ouvre directement, sans mot de passe.',
+    'Vous y trouverez la liste d’affaires, les horaires, le transport, les chants et les prières,',
     'et vous pourrez y corriger vos réponses à l’inscription.',
     '',
     'Ce lien est personnel : merci de ne pas le transmettre.',
@@ -1075,8 +1201,25 @@ function envoyerLien_(membre, cle) {
     'À bientôt sur le chemin du Ciel,',
     'Le secrétariat du pèlerinage Himmelsweg',
   ].join('\n');
-  const sujet = 'Votre accès à l’application du pèlerinage Himmelsweg' + (membre.prenom ? ` (${membre.prenom})` : '');
-  envoyer_(membre.email, sujet, texte, lien, 'Ouvrir mon application');
+  const sujet = 'Votre espace pèlerin Himmelsweg' + (membre.prenom ? ` (${membre.prenom})` : '');
+  envoyer_(membre.email, sujet, texte, lien, 'Ouvrir mon espace');
+}
+
+function envoyerLienPayeur_(dossier, cle) {
+  const lien = `${ADRESSE_ESPACE}#cle=${cle}`;
+  const texte = [
+    `Bonjour ${dossier.payeur.prenom},`,
+    '',
+    'L’inscription de ' + (dossier.noms || []).join(', ') + ' au pèlerinage Himmelsweg des 7, 8 et 9 mai 2027 est confirmée. Merci !',
+    '',
+    'Chaque pèlerin reçoit son propre lien. Voici le vôtre, pour suivre et corriger les fiches de toutes les personnes que vous avez inscrites :',
+    lien,
+    '',
+    'Ce lien est personnel : merci de ne pas le transmettre.',
+    '',
+    'Le secrétariat du pèlerinage Himmelsweg',
+  ].join('\n');
+  envoyer_(dossier.payeur.email, 'Les personnes que vous avez inscrites au pèlerinage Himmelsweg', texte, lien, 'Ouvrir l’espace');
 }
 
 /* ------------------------------------------------------------------ */
@@ -1102,9 +1245,11 @@ function envoyerRelance_(ref, dossier) {
 }
 
 function envoyer_(a, sujet, texte, lien, bouton) {
+  // lien null : chaque ligne qui est une adresse de l'espace devient un bouton (plusieurs liens dans un e-mail).
+  const estBouton = (l) => (lien ? l === lien : l.indexOf(ADRESSE_ESPACE + '#cle=') === 0);
   const html = texte
     .split('\n')
-    .map((l) => (l === lien ? `<p><a href="${lien}" style="display:inline-block;background:#b32d24;color:#fff;padding:12px 20px;border-radius:24px;text-decoration:none;font-weight:bold">${bouton}</a></p>` : l ? `<p>${l}</p>` : ''))
+    .map((l) => (estBouton(l) ? `<p><a href="${l}" style="display:inline-block;background:#b32d24;color:#fff;padding:12px 20px;border-radius:24px;text-decoration:none;font-weight:bold">${bouton}</a></p>` : l ? `<p>${l}</p>` : ''))
     .join('');
   const options = { name: 'Pèlerinage Himmelsweg', htmlBody: html };
   if (GmailApp.getAliases().indexOf(EXPEDITEUR) !== -1) options.from = EXPEDITEUR;

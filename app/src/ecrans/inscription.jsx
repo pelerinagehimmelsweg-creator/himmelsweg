@@ -6,6 +6,7 @@ import { ChampQuestion } from '../composants/champs.jsx';
 import { AccueilInvite, CarteAnimee } from '../composants/accueil-invite.jsx';
 import { joursAvant } from '../donnees/modele.js';
 import logo from '../composants/logo.png';
+import { lienEspace } from './connexion.jsx';
 import { ageDe, erreursPersonne, estVisible, euros, questionsTriees, tarifsPour, totalPanier } from '../donnees/questionnaire.js';
 
 const BROUILLON = 'himmelsweg-inscription-brouillon';
@@ -154,6 +155,8 @@ function Formulaire({ donnees }) {
       try {
         localStorage.removeItem(BROUILLON);
         localStorage.removeItem(CLE_INVITE);
+        // Lien de l'espace pèlerin, ouvert par la page Merci dès le paiement reçu.
+        if (r.cleEspace) localStorage.setItem(CLE_ESPACE + r.ref, r.cleEspace);
       } catch {}
       if (r.redirectUrl) location.href = r.redirectUrl;
       else location.href = lienInscription('/merci', { ref: r.ref });
@@ -435,7 +438,7 @@ function Merci({ donnees, ref_ }) {
         <h1>Inscription bien reçue</h1>
         <p>
           Merci ! L’inscription de <strong>{etat.noms.join(', ')}</strong> est enregistrée. Comme elle est gratuite, le
-          secrétariat la confirme d’abord : chaque personne recevra ensuite par e-mail son lien personnel vers l’application.
+          secrétariat la confirme d’abord : chaque personne recevra ensuite par e-mail son lien personnel vers son espace pèlerin.
         </p>
       </section>
     );
@@ -459,7 +462,7 @@ function Merci({ donnees, ref_ }) {
       </section>
     );
   }
-  return <Confirmation etat={etat} donnees={donnees} />;
+  return <Confirmation etat={etat} donnees={donnees} ref_={ref_} />;
 }
 
 /** Prénoms pour « Bienvenue Paul et Françoise ! » (les noms sont « Prénom Nom »). */
@@ -542,19 +545,59 @@ function Bienvenue({ etat }) {
   );
 }
 
-function Confirmation({ etat, donnees }) {
+const CLE_ESPACE = 'himmelsweg-espace-';
+// Après l'animation de bienvenue, l'espace pèlerin s'ouvre tout seul (sauf si la personne choisit de rester).
+const OUVERTURE_ESPACE_S = 12;
+
+function Confirmation({ etat, donnees, ref_ }) {
   const config = useAbonnement((cb) => donnees.ecouterConfig(cb), [donnees], null);
+  const cle = (() => {
+    try {
+      return ref_ ? localStorage.getItem(CLE_ESPACE + ref_) : null;
+    } catch {
+      return null;
+    }
+  })();
+  const espace = cle ? lienEspace(donnees, cle) : null;
+  const [reste, setReste] = useState(OUVERTURE_ESPACE_S);
+  const [rester, setRester] = useState(false);
+  useEffect(() => {
+    if (!espace || rester) return;
+    if (reste <= 0) {
+      location.href = espace;
+      return;
+    }
+    const t = setTimeout(() => setReste(reste - 1), 1000);
+    return () => clearTimeout(t);
+  }, [reste, rester]);
   return (
     <>
       <Bienvenue etat={etat} />
+      {espace && (
+        <section class="carte espace-pret">
+          <h2>Votre espace pèlerin est prêt</h2>
+          <p>Informations pratiques, votre fiche, chants et prières : tout est réuni dans votre espace, sur himmelsweg.fr.</p>
+          <a class="bouton" href={espace}>
+            Ouvrir mon espace pèlerin
+          </a>
+          {!rester && reste <= OUVERTURE_ESPACE_S - 3 && (
+            <p class="discret">
+              Il s’ouvre dans {reste} seconde{reste > 1 ? 's' : ''}…{' '}
+              <button type="button" class="lien-bouton" onClick={() => setRester(true)}>
+                Rester sur cette page
+              </button>
+            </p>
+          )}
+        </section>
+      )}
       <section class="carte">
         <h2>Votre inscription est confirmée</h2>
         <p>
           L’inscription de <strong>{etat.noms.join(', ')}</strong> est confirmée.
         </p>
         <p>
-          Chaque personne va recevoir par e-mail son lien personnel vers l’application du pèlerinage (liste d’affaires,
-          horaires, transport…). Pensez à regarder dans les indésirables.
+          Chaque personne va aussi recevoir par e-mail son lien personnel vers son espace pèlerin, à garder précieusement.
+          Pensez à regarder dans les indésirables.
         </p>
         {etat.liensDemo?.length > 0 && (
           <div class="encart">
@@ -590,7 +633,7 @@ function Payer({ donnees, ref_ }) {
 
   if (erreur) return <p class="alerte">{erreur}</p>;
   if (!etat) return <p class="discret">Chargement…</p>;
-  if (etat.statut !== 'en_attente') return <Confirmation etat={etat} donnees={donnees} />;
+  if (etat.statut !== 'en_attente') return <Confirmation etat={etat} donnees={donnees} ref_={ref_} />;
 
   const payer = async () => {
     setEnvoi(true);

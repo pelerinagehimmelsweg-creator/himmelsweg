@@ -4,7 +4,7 @@ name: Publier le site
 on:
   push:
     branches: [main]
-    paths: ['site/**', '.github/workflows/site.yml']
+    paths: ['site/**', 'app/src/**', 'app/.env.production', '.github/workflows/site.yml']
   workflow_dispatch:
   # Chaque nuit (vers 0 h 15 à Paris) : les annonces programmées apparaissent et disparaissent à leurs dates.
   schedule:

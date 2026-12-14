@@ -9,7 +9,9 @@ import { CONFIG_DEPART, QUESTIONS_DEPART, erreursPersonne, totalPanier, versFich
 import { personnaliser } from './notifications.js';
 import { emailsResponsables, peutChangerResponsables } from './responsables.js';
 
-const CLE = 'himmelsweg-demo-v10';
+const CLE = 'himmelsweg-demo-v11';
+// Espace pèlerin du site, en démo aussi (même navigateur : himmelsweg.fr/mon-espace/?demo).
+const ESPACE_DEMO = 'https://himmelsweg.fr/mon-espace/?demo';
 const CLE_SESSION = 'himmelsweg-demo-session';
 
 function lireEtat() {
@@ -21,6 +23,8 @@ function lireEtat() {
   const prive = Object.fromEntries(membres.map((m) => [m.id, m.prive]));
   membres.forEach((m) => delete m.prive);
   const liens = Object.fromEntries(membres.map((m) => [`demo-${m.id}`, m.id]));
+  // Lien « payeur » de chaque dossier (celui que la page Merci ouvre) : demo-d-…
+  dossiersExemple(membres, CONFIG_DEPART.tarifs).forEach((d) => (liens[`demo-${d.id}`] = { dossier: d.id }));
   const config = structuredClone(CONFIG_DEPART);
   const dossiers = dossiersExemple(membres, config.tarifs);
   return {
@@ -109,9 +113,19 @@ export function creerDemo() {
     if (sessionId === 'admin-secretariat') {
       return { id: sessionId, prenom: 'Le secrétariat', nom: '', email: 'secretariat@exemple.fr', estAdmin: true, roles: [] };
     }
+    if (sessionId.startsWith('payeur-')) {
+      const d = etat.dossiers.find((x) => x.id === sessionId.slice(7));
+      return d ? { id: sessionId, payeurSeul: true, prenom: d.payeur.prenom, nom: '', roles: [], estAdmin: false, dossierPayeur: d.id } : null;
+    }
     const m = etat.membres.find((x) => x.id === sessionId);
-    return m ? { ...m, estAdmin: false } : null;
+    return m ? { ...m, estAdmin: false, dossierPayeur: dossierPayeDe(m) } : null;
   };
+  // Comme le script Google : la personne qui a payé une inscription de plusieurs pèlerins voit tout son dossier.
+  const dossierPayeDe = (m) => {
+    const d = etat.dossiers.find((x) => x.id === m.dossier);
+    return d && d.membres.length > 1 && d.payeur.email === m.email && !['en_attente', 'a_valider'].includes(d.statut) ? d.id : undefined;
+  };
+  const deMonDossier = (s, m) => !!s?.dossierPayeur && m.dossier === s.dossierPayeur;
 
   const choisirSession = (id) => {
     sessionId = id;
@@ -126,14 +140,14 @@ export function creerDemo() {
   const peutVoirMembre = (s, m) => {
     if (!s) return false;
     const d = droits(s);
-    if (d.voirTousLesMembres || s.id === m.id) return true;
+    if (d.voirTousLesMembres || s.id === m.id || deMonDossier(s, m)) return true;
     const r = s.roles ?? [];
     return (r.includes('chef') || r.includes('securite')) && !!s.chapitre && m.chapitre === s.chapitre;
   };
   const peutVoirPrive = (s, m) => {
     if (!s) return false;
     const d = droits(s);
-    if (d.voirSanteDeTous || s.id === m.id) return true;
+    if (d.voirSanteDeTous || s.id === m.id || deMonDossier(s, m)) return true;
     return d.voirSanteDeSonChapitre && !!s.chapitre && m.chapitre === s.chapitre;
   };
   const exigerAdmin = () => {
@@ -173,7 +187,7 @@ export function creerDemo() {
     if (!d) throw new Error('Inscription introuvable.');
     // En démo, on montre les liens que chacun recevrait par e-mail.
     const liensDemo = ['paye', 'gratuit', 'valide_main'].includes(d.statut)
-      ? d.membres.map((id, i) => ({ nom: d.noms[i], url: `${location.origin}/?demo#cle=${lienDe(id)}` }))
+      ? d.membres.map((id, i) => ({ nom: d.noms[i], url: `${ESPACE_DEMO}#cle=${lienDe(id)}` }))
       : [];
     const inscrits = etat.membres.filter((m) => m.statut === 'inscrit').length;
     return { statut: d.statut, montant: d.montant, noms: d.noms, liensDemo, inscrits };
@@ -188,8 +202,27 @@ export function creerDemo() {
     async connexionLien(cle) {
       const id = etat.liens[cle];
       if (!id) throw new Error('Ce lien n’est plus valable. Demandez-en un nouveau au secrétariat.');
+      if (id.dossier) {
+        const d = etat.dossiers.find((x) => x.id === id.dossier);
+        if (!d) throw new Error('Ce lien n’est plus valable. Demandez-en un nouveau au secrétariat.');
+        if (['en_attente', 'a_valider'].includes(d.statut)) throw new Error('Votre espace s’ouvrira dès réception du paiement.');
+        const moi = d.membres.find((m) => etat.membres.find((x) => x.id === m)?.email === d.payeur.email);
+        return choisirSession(moi ?? `payeur-${d.id}`);
+      }
       choisirSession(id);
     },
+    async lienEspaceParEmail(email) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) throw new Error('Adresse e-mail invalide.');
+      await new Promise((r) => setTimeout(r, 300));
+      return { envoye: true, demo: true };
+    },
+    async lienApp() {
+      const s = session();
+      if (!s?.app) throw new Error('L’application n’est pas ouverte pour vous. Tout est dans votre espace.');
+      return `https://app.himmelsweg.fr/?demo#cle=${lienDe(s.id)}`;
+    },
+    ecouterMonDossier: (ref, cb) =>
+      ecouter(() => (session()?.dossierPayeur === ref ? etat.membres.filter((m) => m.dossier === ref) : []), cb),
     async connexionGoogle() {
       choisirSession('admin-presidente');
     },
@@ -319,9 +352,11 @@ export function creerDemo() {
         liensEnvoyes: false,
         ...(etat.membres.some((m) => m.id === invite) ? { invitePar: invite } : {}),
       });
+      const cleEspace = `demo-${ref}`;
+      etat.liens[cleEspace] = { dossier: ref };
       sauver();
-      if (total === 0) return { ref, gratuit: true, aValider: true };
-      return { ref, redirectUrl: `/inscription/demo-paiement?demo&ref=${ref}` };
+      if (total === 0) return { ref, gratuit: true, aValider: true, cleEspace };
+      return { ref, redirectUrl: `/inscription/demo-paiement?demo&ref=${ref}`, cleEspace };
     },
     async etatInscription(ref) {
       return etatDossier(ref);
@@ -612,7 +647,8 @@ export function creerDemo() {
       sauver();
     },
     async modifierMesReponses(id, champs, prive) {
-      if (session()?.id !== id && !session()?.estAdmin) throw new Error('Non autorisé');
+      const s = session();
+      if (s?.id !== id && !s?.estAdmin && !deMonDossier(s, etat.membres.find((m) => m.id === id) ?? {})) throw new Error('Non autorisé');
       etat.membres = etat.membres.map((m) => (m.id === id ? { ...m, ...champs } : m));
       etat.prive = { ...etat.prive, [id]: prive };
       sauver();

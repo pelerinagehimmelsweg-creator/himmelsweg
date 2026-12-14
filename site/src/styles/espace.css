@@ -1,0 +1,110 @@
+/* Espace pèlerin (/mon-espace/) : mise en page du site, plus les petits éléments venus de l'app (questionnaire). */
+.espace-page { --vert: #2f6b3a; }
+.espace-page .section { padding-top: clamp(1.5rem, 4vw, 3rem); }
+.espace-page [id] { scroll-margin-top: calc(var(--haut-entete, 84px) + 4rem); }
+.espace-page .carte { margin-bottom: 1rem; }
+.espace-page h3 { color: var(--rouge-fonce); }
+
+.espace-page .discret { color: var(--gris); font-size: .98rem; }
+.espace-page .petit { font-size: .88rem; margin: .8rem 0 0; }
+.espace-page .alerte { background: #fbe3df; color: var(--rouge-fonce); padding: .7rem .9rem; border-radius: 8px; }
+.espace-page .info { background: #e5f0e6; color: var(--vert); padding: .6rem .9rem; border-radius: 8px; }
+.espace-page .lien-bouton { background: none; border: 0; padding: .3rem 0; color: var(--rouge); text-decoration: underline; cursor: pointer; font: inherit; font-size: .98rem; }
+.espace-page .bouton { font-size: 1rem; padding: .7rem 1.3rem; }
+.espace-page .bouton:disabled { opacity: .6; cursor: wait; }
+.espace-page .bouton-ligne:hover { background: #fbe9e6; }
+
+/* En-tête de l'espace */
+.espace-tete { text-align: center; margin-bottom: 1.5rem; }
+.espace-tete h1 { margin-bottom: .3rem; }
+.espace-statut { margin: 0; color: var(--gris); }
+.espace-ok { color: var(--vert); font-weight: 700; }
+.espace-attente { color: var(--rouge-fonce); font-weight: 700; }
+.espace-jours { margin: .8rem auto 0; display: inline-block; padding: .35rem 1rem; border: 1px solid var(--creme-fonce); border-radius: 999px; background: var(--blanc); font-size: 1rem; }
+.espace-jours strong { color: var(--rouge); font-family: var(--titre); font-size: 1.15rem; }
+
+/* Sommaire : reste visible en haut de l'écran en défilant */
+.espace-sommaire {
+  position: sticky; top: var(--haut-entete, 84px); z-index: 5;
+  display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none;
+  padding: .5rem; margin: 0 -0.5rem 1.5rem;
+  background: rgba(246, 241, 228, .94); backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--creme-fonce);
+}
+.espace-sommaire::-webkit-scrollbar { display: none; }
+.espace-sommaire a { flex: none; padding: .35rem .9rem; border-radius: 999px; border: 1px solid var(--creme-fonce); background: var(--blanc); text-decoration: none; font-weight: 600; font-size: .95rem; color: var(--rouge-fonce); white-space: nowrap; }
+.espace-sommaire a:hover { border-color: var(--rouge); }
+
+.espace-section { margin-top: 2.5rem; }
+.espace-section > h2 { border-bottom: 2px solid var(--rouge); padding-bottom: .3rem; }
+.espace-mot { border-left: 4px solid var(--rouge); }
+.espace-texte h3 { margin-bottom: .4rem; }
+.signature-texte { margin: .6rem 0 0; text-align: right; font-style: italic; color: var(--gris); }
+.espace-index { columns: 2; column-gap: 2rem; margin: 0 0 1.2rem; padding-left: 1.2rem; }
+.espace-index li { margin-bottom: .2rem; }
+
+/* Volets dépliables (personnes inscrites, chants, réponses) */
+.espace-page details > summary { cursor: pointer; list-style: none; }
+.espace-page details > summary::-webkit-details-marker { display: none; }
+.espace-page details > summary::before { content: '›'; display: inline-block; width: 1.1rem; color: var(--rouge); font-weight: 700; transition: transform .2s; }
+.espace-page details[open] > summary::before { transform: rotate(90deg); }
+.espace-chant { padding: 1rem 1.25rem; }
+.espace-chant > summary { font-family: var(--titre); font-weight: 700; color: var(--rouge-fonce); font-size: 1.1rem; }
+.espace-chant[open] > summary { margin-bottom: .8rem; }
+.espace-personne > summary { display: flex; flex-wrap: wrap; gap: .2rem .6rem; align-items: baseline; }
+.espace-personne > summary strong { font-size: 1.1rem; }
+.espace-personne > summary span { font-size: .95rem; }
+.espace-personne[open] > summary { margin-bottom: 1rem; }
+.espace-reponses { margin-top: 1rem; }
+.espace-reponses > summary { font-weight: 700; color: var(--rouge-fonce); }
+.espace-reponses[open] > summary { margin-bottom: .7rem; }
+
+/* Fiche (liste « question : réponse ») */
+.espace-page .fiche { display: grid; grid-template-columns: minmax(9rem, 35%) 1fr; gap: .4rem 1rem; margin: 0; }
+.espace-page .fiche dt { color: var(--gris); }
+.espace-page .fiche dd { margin: 0; overflow-wrap: anywhere; }
+
+.espace-deux { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.espace-lien { display: grid; gap: .3rem; text-decoration: none; color: var(--encre); transition: border-color .2s; }
+.espace-lien strong { font-family: var(--titre); color: var(--rouge); font-size: 1.15rem; }
+.espace-lien:hover { border-color: var(--rouge); color: var(--encre); }
+.espace-app { border-left: 4px solid var(--rouge); }
+
+.espace-pied { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--creme-fonce); text-align: center; color: var(--gris); font-size: 1rem; }
+
+/* Connexion */
+.espace-connexion { max-width: 560px; margin: 0 auto; }
+.espace-form { display: grid; gap: .8rem; }
+.espace-form label { font-weight: 700; display: grid; gap: .3rem; }
+.espace-form input { font: inherit; padding: .7rem .8rem; border: 1px solid #cbbfa6; border-radius: 8px; background: var(--blanc); }
+.espace-form .bouton { justify-self: start; }
+
+/* Questionnaire (repris de l'app : « Corriger mes réponses ») */
+.espace-modifier { display: block; }
+.espace-modifier input:not([type='checkbox']):not([type='radio']), .espace-modifier select, .espace-modifier textarea { width: 100%; font: inherit; padding: .6rem .8rem; border: 1px solid #cbbfa6; border-radius: 8px; background: var(--blanc); margin-top: .25rem; }
+.espace-modifier label { font-weight: 400; margin: 0; }
+.espace-modifier .champ { display: block; margin: 0 0 1.1rem; border: 0; padding: 0; min-width: 0; }
+.espace-modifier .libelle { display: block; font-weight: 700; color: var(--encre); padding: 0; margin-bottom: .25rem; }
+.espace-modifier .aide { display: block; font-size: .9rem; color: var(--gris); margin: 0 0 .3rem; }
+.espace-modifier .etoile { color: var(--rouge); }
+.espace-modifier .erreur { display: block; color: var(--rouge-fonce); font-weight: 700; font-size: .92rem; margin-top: .25rem; }
+.espace-modifier .en-erreur input:not([type='checkbox']):not([type='radio']), .espace-modifier .en-erreur select, .espace-modifier .en-erreur textarea { border-color: var(--rouge); background: #fff6f4; }
+.espace-modifier .case { display: flex; align-items: center; gap: .6rem; min-height: 40px; }
+.espace-modifier .case input { width: 22px; height: 22px; accent-color: var(--rouge); flex: none; margin: 0; }
+.espace-modifier .pilules { display: flex; flex-wrap: wrap; gap: .4rem; }
+.espace-modifier .pilules label { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: .4rem 1rem; border: 1.5px solid #cfc5ad; border-radius: 99px; background: var(--blanc); font-weight: 600; cursor: pointer; }
+.espace-modifier .pilules label.choisi { border-color: var(--rouge); background: #fbe9e6; color: var(--rouge-fonce); }
+.espace-modifier .pilules input { position: absolute; opacity: 0; pointer-events: none; }
+.espace-modifier .info-bloc { background: var(--creme); border-radius: 8px; padding: .6rem .8rem; }
+.espace-modifier .document { background: var(--creme); border-left: 3px solid var(--rouge); border-radius: 6px; padding: .6rem .8rem; margin: .2rem 0 .6rem; font-size: .97rem; }
+.espace-modifier .signature canvas { display: block; width: 100%; max-width: 480px; aspect-ratio: 3 / 1; background: #fff; border: 1.5px dashed #b9ad92; border-radius: 8px; touch-action: none; }
+.espace-modifier .signature-image { display: block; max-width: 240px; width: 100%; margin-top: .3rem; background: #fff; border: 1px solid var(--creme-fonce); border-radius: 6px; }
+
+@media (min-width: 701px) { .espace-sommaire { flex-wrap: wrap; justify-content: center; } }
+
+@media (max-width: 700px) {
+  .espace-deux { grid-template-columns: 1fr; }
+  .espace-index { columns: 1; }
+  .espace-page .fiche { grid-template-columns: 1fr; gap: .05rem; }
+  .espace-page .fiche dd { margin-bottom: .5rem; }
+}

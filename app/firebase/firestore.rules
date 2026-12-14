@@ -29,6 +29,11 @@ service cloud.firestore {
     function moi() { return get(/databases/$(database)/documents/membres/$(request.auth.uid)).data; }
     function jeSuisMembre() { return connecte() && exists(/databases/$(database)/documents/membres/$(request.auth.uid)); }
     function aRole(r) { return jeSuisMembre() && moi().roles.hasAny([r]); }
+    // La personne qui a payé une inscription de plusieurs pèlerins (ou un parent qui n'est pas inscrit) :
+    // sa session porte « dossier » (posé par le script Google), elle voit et corrige les fiches de ce dossier.
+    function monDossier() { return connecte() ? request.auth.token.get('dossier', '') : ''; }
+    function aUnDossier() { return monDossier() != ''; }
+    function deMonDossier(m) { return aUnDossier() && m.get('dossier', '') == monDossier(); }
     function monChapitre() { return moi().get('chapitre', null); }
     function memeChapitre(ch) { return ch != null && monChapitre() == ch; }
 
@@ -43,7 +48,7 @@ service cloud.firestore {
       return estAdmin() && (emailsResponsables().size() == 0 || emailsResponsables().hasAny([monEmail()]));
     }
     match /config/responsables {
-      allow read: if estAdmin() || jeSuisMembre();
+      allow read: if estAdmin() || jeSuisMembre() || aUnDossier();
       allow write: if peutChangerResponsables()
         && request.resource.data.keys().hasOnly(['presidente', 'aumonier', 'emails', 'maj', 'par'])
         && request.resource.data.emails is list;
@@ -71,7 +76,7 @@ service cloud.firestore {
 
     // Contenus avant / pendant / après : lus par tous les connectés, écrits par les admins.
     match /contenus/{id} {
-      allow read: if estAdmin() || jeSuisMembre();
+      allow read: if estAdmin() || jeSuisMembre() || aUnDossier();
       allow write: if estAdmin();
     }
 
@@ -170,11 +175,14 @@ service cloud.firestore {
     match /membres/{id} {
       allow read: if estAdmin()
         || (connecte() && request.auth.uid == id)
+        || deMonDossier(resource.data)
         || aRole('logistique')
         || ((aRole('chef') || aRole('securite')) && memeChapitre(resource.data.get('chapitre', null)));
       allow write: if estAdmin();
       // Le pèlerin corrige ses propres réponses, sans toucher à son chapitre, ses rôles ni son paiement.
-      allow update: if connecte() && request.auth.uid == id
+      // Même chose pour la personne qui a payé, sur les fiches de son dossier (espace pèlerin).
+      // Jamais « app » : l'accès à l'application est coché par un admin.
+      allow update: if ((connecte() && request.auth.uid == id) || deMonDossier(resource.data))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tel', 'email', 'reponses', 'volontaireChef']);
       // Le chef nomme ou retire l'adjoint sécurité de son chapitre : seul le rôle « securite » peut changer.
       allow update: if aRole('chef') && memeChapitre(resource.data.get('chapitre', null))
@@ -185,10 +193,12 @@ service cloud.firestore {
       match /prive/{doc} {
         allow read: if estAdmin()
           || (connecte() && request.auth.uid == id)
+          || deMonDossier(get(/databases/$(database)/documents/membres/$(id)).data)
           || aRole('logistique')
           || (aRole('securite') && memeChapitre(get(/databases/$(database)/documents/membres/$(id)).data.get('chapitre', null)));
         allow write: if estAdmin();
-        allow update: if connecte() && request.auth.uid == id && doc == 'fiche';
+        allow update: if doc == 'fiche' && ((connecte() && request.auth.uid == id)
+          || deMonDossier(get(/databases/$(database)/documents/membres/$(id)).data));
       }
 
       // Clé du lien personnel : admins seulement.

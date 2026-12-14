@@ -362,3 +362,36 @@ test('admin entré par le lien reçu par e-mail, sans fiche : admin, pas pèleri
   // Les liens de connexion ne sont jamais lisibles depuis un téléphone.
   await assertFails(getDoc(doc(abbe, 'liensAdmin/abc')));
 });
+
+test('espace pèlerin : la personne qui a payé voit et corrige les fiches de son dossier, rien d’autre', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'membres/papa'), { prenom: 'Paul', dossier: 'D7', roles: ['pelerin'], reponses: {} });
+    await setDoc(doc(db, 'membres/fille'), { prenom: 'Claire', dossier: 'D7', roles: ['pelerin'], reponses: {} });
+    await setDoc(doc(db, 'membres/fille/prive/fiche'), { sante: 'asthme' });
+    await setDoc(doc(db, 'membres/autre'), { prenom: 'Zoé', dossier: 'D8', roles: ['pelerin'] });
+  });
+  const payeur = env.authenticatedContext('papa', { dossier: 'D7' }).firestore();
+  await assertSucceeds(getDocs(query(collection(payeur, 'membres'), where('dossier', '==', 'D7'))));
+  await assertFails(getDocs(query(collection(payeur, 'membres'), where('dossier', '==', 'D8'))));
+  await assertSucceeds(sante(payeur, 'fille'));
+  await assertFails(getDoc(doc(payeur, 'membres/autre')));
+  await assertSucceeds(updateDoc(doc(payeur, 'membres/fille'), { tel: '07', reponses: { regime: 'Aucun' } }));
+  await assertSucceeds(updateDoc(doc(payeur, 'membres/fille/prive/fiche'), { sante: 'asthme léger' }));
+  await assertFails(updateDoc(doc(payeur, 'membres/fille'), { roles: ['pelerin', 'chef'] }));
+  await assertFails(updateDoc(doc(payeur, 'membres/fille'), { app: true }));
+  await assertFails(getDocs(collection(payeur, 'dossiers')));
+  // Parent pas inscrit lui-même : pas de fiche, mais les textes et les fiches du dossier.
+  const parent = env.authenticatedContext('payeur-D7', { dossier: 'D7', prenom: 'Anne' }).firestore();
+  await assertSucceeds(getDoc(doc(parent, 'contenus/c1')));
+  await assertSucceeds(getDoc(doc(parent, 'membres/fille')));
+  await assertFails(getDoc(doc(parent, 'membres/pelA')));
+  // La fille, par son propre lien : sa fiche seulement.
+  const fille = membre('fille');
+  await assertFails(getDoc(doc(fille, 'membres/papa')));
+});
+
+test('accès à l’application : coché par un admin, jamais par le pèlerin lui-même', async () => {
+  await assertFails(updateDoc(doc(membre('pelA'), 'membres/pelA'), { app: true }));
+  await assertSucceeds(updateDoc(doc(admin(), 'membres/pelA'), { app: true }));
+});
