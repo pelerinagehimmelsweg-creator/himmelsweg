@@ -16,8 +16,8 @@ export default defineConfig({
   trailingSlash: 'always',
   integrations: [preact()],
   vite: {
-    // Les fichiers de app/src importent preact et firebase : on prend ceux du site, en un seul exemplaire.
-    resolve: { dedupe: ['preact', 'firebase'] },
+    // Les fichiers de app/src importent preact, firebase et yaml : on prend ceux du site, en un seul exemplaire.
+    resolve: { dedupe: ['preact', 'firebase', 'yaml'] },
     server: { fs: { allow: ['..'] } },
     define: {
       __ESPACE__: JSON.stringify({
