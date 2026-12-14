@@ -30,6 +30,8 @@ export function ListeMembres({ donnees, session }) {
         if (filtre === 'chorale') return estChoriste(m);
         if (filtre === 'sans-chapitre') return !m.chapitre;
         if (filtre === 'en-attente') return enAttente(m);
+        if (filtre === 'app') return m.app === true;
+        if (filtre === 'sans-app') return m.app !== true && (m.roles ?? []).some((r) => r !== 'pelerin');
         return m.roles?.includes(filtre);
       })
       .filter((m) => !q || `${nomComplet(m)} ${m.email ?? ''}`.toLowerCase().includes(q))
@@ -93,8 +95,22 @@ export function ListeMembres({ donnees, session }) {
           <option value="mineurs">Mineurs</option>
           {d.admin && <option value="sans-chapitre">Sans chapitre</option>}
           {d.admin && <option value="en-attente">Paiement en attente</option>}
+          {d.admin && <option value="app">Application ouverte</option>}
+          {d.admin && <option value="sans-app">Équipes sans l’application</option>}
         </select>
       </div>
+      {d.admin && filtre === 'sans-app' && liste.length > 0 && (
+        <button
+          type="button"
+          class="encart"
+          onClick={async () => {
+            if (!confirm(`Ouvrir l’application à ces ${liste.length} membres d’équipe ?`)) return;
+            for (const m of liste) await donnees.modifierMembre(m.id, { app: true });
+          }}
+        >
+          Ouvrir l’application à ces {liste.length} membres d’équipe
+        </button>
+      )}
       <ul class="liste-membres">
         {liste.map((m) => (
           <li key={m.id}>
@@ -108,6 +124,7 @@ export function ListeMembres({ donnees, session }) {
                     .join(' · ')}
                   {estChoriste(m) && ' · chorale'}
                   {estMineur(m) && ' · mineur'}
+                  {d.admin && m.app === true && ' · application'}
                 </small>
               </span>
               {enAttente(m) && <span class="etiquette attente">paiement en attente</span>}
@@ -314,8 +331,26 @@ export function FicheMembre({ donnees, session, id }) {
 
       {admin && (
         <section class="carte">
+          <h2>Application</h2>
+          <label class="case">
+            <input type="checkbox" checked={m.app === true} onChange={() => modifier({ app: m.app !== true })} />
+            Ouvrir l’application à {m.prenom}
+          </label>
+          <p class="discret">
+            {m.app === true
+              ? `${m.prenom} voit le bouton « Ouvrir l’application » dans son espace pèlerin et peut l’utiliser.`
+              : `${m.prenom} a tout dans son espace pèlerin sur himmelsweg.fr. Cochez pour lui ouvrir aussi l’application (équipes, chefs, sécurité…).`}
+          </p>
+        </section>
+      )}
+
+      {admin && (
+        <section class="carte">
           <h2>Lien personnel</h2>
-          <p class="discret">Le lien ouvre l’app pour cette personne, sans mot de passe. Ne le donnez qu’à elle.</p>
+          <p class="discret">
+            Le lien ouvre l’espace pèlerin de cette personne (et l’application si elle lui est ouverte), sans mot de passe.
+            Ne le donnez qu’à elle.
+          </p>
           {lien && (
             <p class="lien-perso">
               <input readOnly value={lien} onFocus={(e) => e.currentTarget.select()} />

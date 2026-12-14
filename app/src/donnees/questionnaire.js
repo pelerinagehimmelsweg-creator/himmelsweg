@@ -187,7 +187,7 @@ export const QUESTIONS_DEPART = [
   { id: 'prenom', systeme: true, libelle: 'Prénom', type: 'texte', obligatoire: true, visibilite: 'equipe', ordre: 1 },
   { id: 'nom', systeme: true, libelle: 'Nom', type: 'texte', obligatoire: true, visibilite: 'equipe', ordre: 2 },
   { id: 'dateNaissance', systeme: true, libelle: 'Date de naissance', type: 'date', obligatoire: true, visibilite: 'equipe', ordre: 3 },
-  { id: 'email', systeme: true, libelle: 'E-mail', aide: 'Le lien vers l’application sera envoyé à cette adresse. Laissez vide pour utiliser celle de la personne qui paie.', type: 'email', obligatoire: false, visibilite: 'equipe', ordre: 4 },
+  { id: 'email', systeme: true, libelle: 'E-mail', aide: 'Le lien vers l’espace pèlerin sera envoyé à cette adresse. Laissez vide pour utiliser celle de la personne qui paie.', type: 'email', obligatoire: false, visibilite: 'equipe', ordre: 4 },
   { id: 'tel', systeme: true, libelle: 'Téléphone portable', type: 'telephone', obligatoire: true, visibilite: 'equipe', ordre: 5 },
   { id: 'urgenceNom', libelle: 'Contact en cas d’urgence : nom', type: 'texte', obligatoire: true, visibilite: 'sensible', ordre: 10 },
   { id: 'urgenceTel', libelle: 'Contact en cas d’urgence : téléphone', type: 'telephone', obligatoire: true, visibilite: 'sensible', ordre: 11 },

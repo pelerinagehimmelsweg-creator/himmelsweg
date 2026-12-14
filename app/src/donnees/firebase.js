@@ -101,8 +101,17 @@ export function creerFirebase(config, urlScript, cleVapid) {
     }
     // Participant : connecté par son lien personnel (ou admin entré par sa fiche), son identifiant est celui de sa fiche.
     let adminEmail = '';
+    let claims = {};
     try {
-      adminEmail = String((await user.getIdTokenResult()).claims.adminEmail ?? '');
+      claims = (await user.getIdTokenResult()).claims ?? {};
+    } catch {}
+    // Personne qui a payé une inscription : elle voit aussi les fiches de son dossier (espace pèlerin).
+    const dossierPayeur = typeof claims.dossier === 'string' && claims.dossier ? claims.dossier : undefined;
+    if (dossierPayeur && user.uid.startsWith('payeur-')) {
+      return publier({ id: user.uid, payeurSeul: true, prenom: String(claims.prenom ?? ''), nom: '', roles: [], estAdmin: false, dossierPayeur });
+    }
+    try {
+      adminEmail = String(claims.adminEmail ?? '');
       if (adminEmail && !(await getDoc(doc(db, 'admins', adminEmail))).exists()) adminEmail = '';
     } catch {
       adminEmail = '';
@@ -118,7 +127,7 @@ export function creerFirebase(config, urlScript, cleVapid) {
       (d) =>
         publier(
           d.exists()
-            ? { ...d.data(), id: d.id, estAdmin: !!adminEmail, ...(adminEmail ? { email: adminEmail, aFiche: true } : {}) }
+            ? { ...d.data(), id: d.id, estAdmin: !!adminEmail, dossierPayeur, ...(adminEmail ? { email: adminEmail, aFiche: true } : {}) }
             : { refuse: 'Fiche introuvable.' },
         ),
       () => publier({ refuse: 'Fiche inaccessible.' }),
@@ -196,6 +205,12 @@ export function creerFirebase(config, urlScript, cleVapid) {
       const { jeton } = await script('connexion', { cle });
       await signInWithCustomToken(auth, jeton);
     },
+    // Espace pèlerin : lien perdu, renvoyé par e-mail à l'adresse de l'inscription.
+    lienEspaceParEmail: (email) => script('lienEspace', { email }),
+    // Bouton « Ouvrir l'application » : seulement si un admin l'a cochée pour cette personne.
+    lienApp: async () => (await script('lienApp', { idToken: await auth.currentUser.getIdToken() })).url,
+    // Les personnes inscrites ensemble, pour celle qui a payé.
+    ecouterMonDossier: (ref, cb) => liste(query(collection(db, 'membres'), where('dossier', '==', ref)), cb),
     // Admin sans Google : un admin lui envoie (par le secrétariat) un lien de connexion à usage unique.
     envoyerLienAdmin: async (email, de, plus = {}) => script('lienAdmin', { idToken: await auth.currentUser.getIdToken(), email, de, ...plus }),
     async connexionLienAdmin(cle) {

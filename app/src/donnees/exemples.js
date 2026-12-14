@@ -26,19 +26,25 @@ const SIGNATURE =
   'data:image/svg+xml;utf8,' +
   encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><path d="M20 70 C50 10 70 90 100 50 S150 20 170 60 S230 80 280 30" fill="none" stroke="#1d2a4d" stroke-width="3"/></svg>');
 
-/** Dossier d'inscription fictif pour chaque pèlerin de démo (un par personne). */
+/**
+ * Dossiers d'inscription fictifs : un par pèlerin, sauf Bernadette qui a inscrit sa fille Françoise avec elle
+ * (pour montrer, dans l'espace pèlerin, ce que voit la personne qui a payé).
+ */
 export function dossiersExemple(membres, tarifs) {
-  return membres.map((m) => {
-    const montant = tarifs.find((t) => t.id === m.tarif)?.montant ?? 0;
+  const parRef = new Map();
+  membres.forEach((m) => parRef.set(m.dossier, [...(parRef.get(m.dossier) ?? []), m]));
+  return [...parRef.entries()].map(([ref, ms]) => {
+    const m = ms[0];
+    const montant = ms.reduce((t, x) => t + (tarifs.find((tf) => tf.id === x.tarif)?.montant ?? 0), 0);
     return {
-      id: m.dossier,
+      id: ref,
       cree: `${m.inscritLe}T10:00:00Z`,
       statut: m.statut === 'inscrit' ? 'paye' : 'en_attente',
       montant,
       don: 0,
       payeur: { prenom: m.prenom, nom: m.nom, email: m.email },
-      membres: [m.id],
-      noms: [`${m.prenom} ${m.nom}`],
+      membres: ms.map((x) => x.id),
+      noms: ms.map((x) => `${x.prenom} ${x.nom}`),
       relances: m.statut === 'inscrit' ? 0 : 1,
       liensEnvoyes: m.statut === 'inscrit',
     };
@@ -97,6 +103,13 @@ export function membresExemple() {
   role('m-F3', 'securite');
   role('m-F4', 'repas');
   role('m-F5', 'repas', 'logistique');
+  // Françoise (mineure) a été inscrite par sa mère Bernadette, avec elle, à la même adresse e-mail.
+  const fille = res.find((m) => m.id === 'm-F6');
+  Object.assign(fille, { nom: 'Kieffer', dossier: 'd-m-F2', email: res.find((m) => m.id === 'm-F2').email });
+  fille.prive.referentNom = 'Bernadette Kieffer';
+  fille.prive.autorisationParentale.signataire = 'Bernadette Kieffer';
+  // Application ouverte (cochée par un admin) pour les personnes de démo, comme les équipes en vrai.
+  ['m-H1', 'm-H3', 'm-H4', 'm-F1', 'm-F2', 'm-F3', 'm-F4', 'm-F5'].forEach((id) => (res.find((m) => m.id === id).app = true));
   return res;
 }
 

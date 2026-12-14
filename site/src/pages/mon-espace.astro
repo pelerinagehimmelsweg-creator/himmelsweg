@@ -1,0 +1,16 @@
+---
+// Espace pèlerin : s'ouvre avec le lien personnel reçu par e-mail (himmelsweg.fr/mon-espace/#cle=…).
+// Le contenu (fiche, infos pratiques, chants…) est chargé dans le navigateur, depuis la base de l'app.
+import Base from '../layouts/Base.astro';
+import Espace from '../components/espace/Espace.jsx';
+import '../styles/espace.css';
+---
+<Base titre="Mon espace pèlerin" description="L’espace personnel des pèlerins inscrits au pèlerinage Himmelsweg.">
+  <meta slot="tete" name="robots" content="noindex" />
+  <section class="section espace-page">
+    <div class="conteneur etroit">
+      <Espace client:only="preact" />
+      <noscript><p class="centre">Votre espace pèlerin a besoin de JavaScript pour s’ouvrir.</p></noscript>
+    </div>
+  </section>
+</Base>

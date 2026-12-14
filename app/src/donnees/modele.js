@@ -21,9 +21,9 @@ export const GROUPES = { H: 'Hommes', F: 'Femmes' };
 
 /** Où s'affiche un texte écrit par les admins. */
 export const RUBRIQUES = [
-  { id: 'infos', titre: 'Onglet Infos' },
-  { id: 'prier', titre: 'Onglet Prier (chants et prières)' },
-  { id: 'accueil', titre: 'Accueil : mot de l’aumônier ou de la présidente' },
+  { id: 'infos', titre: 'Infos pratiques (espace pèlerin et onglet Infos)' },
+  { id: 'prier', titre: 'Chants et prières (espace pèlerin et onglet Prier)' },
+  { id: 'accueil', titre: 'En haut de l’espace et de l’accueil : mot de l’aumônier ou de la présidente' },
   { id: 'apres', titre: 'Accueil après le pèlerinage (merci, questionnaire…)' },
 ];
 

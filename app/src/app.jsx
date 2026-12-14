@@ -6,7 +6,7 @@ import { usePartagePosition } from './donnees/partage.js';
 import { envoyer as envoyerPhotos } from './donnees/photos.js';
 import { Photos } from './ecrans/photos.jsx';
 import { PageHelloAsso } from './ecrans/soutien.jsx';
-import { Connexion } from './ecrans/connexion.jsx';
+import { Connexion, VersEspace } from './ecrans/connexion.jsx';
 import { Rubrique } from './ecrans/contenus.jsx';
 import { Accueil } from './ecrans/accueil.jsx';
 import { FicheMembre, ListeMembres } from './ecrans/membres.jsx';
@@ -57,6 +57,8 @@ export function App({ donnees }) {
   // Admin aussi inscrit : espace pèlerin ou espace admin, rouvert tel qu'il était la dernière fois.
   const [espace, setEspace] = useState(espaceMemorise);
   const [lienEnCours, setLienEnCours] = useState(false);
+  // Clé du lien reçu : si l'app n'est pas ouverte pour cette personne, on la renvoie avec vers son espace pèlerin.
+  const [cleRecue, setCleRecue] = useState('');
   // Un chef qui a activé le partage envoie sa position tant que l'app est ouverte, quel que soit l'onglet.
   usePartagePosition(donnees, session && !session.refuse ? session : null);
   // Photos déposées sans réseau : elles partent dès que l'app est ouverte avec du réseau.
@@ -71,6 +73,7 @@ export function App({ donnees }) {
     const m = /^(cle|admin)=(.+)$/.exec(route);
     if (!m) return;
     setLienEnCours(true);
+    if (m[1] === 'cle') setCleRecue(decodeURIComponent(m[2]));
     (m[1] === 'admin' ? donnees.connexionLienAdmin(decodeURIComponent(m[2])) : donnees.connexionLien(decodeURIComponent(m[2])))
       .then(() => history.replaceState(null, '', '#/'))
       .catch((e) => setErreurLien(e.message))
@@ -80,6 +83,12 @@ export function App({ donnees }) {
   if (session === undefined || lienEnCours) return <div class="chargement">Chargement…</div>;
   if (!session || session.refuse) {
     return <Connexion donnees={donnees} erreur={erreurLien || session?.refuse} secours={route === '/secours'} />;
+  }
+
+  // L'app est réservée aux personnes qu'un admin a cochées (fiche → « Accès à l'application ») et aux admins.
+  // Les autres ont tout dans leur espace pèlerin, sur le site.
+  if (!session.estAdmin && (session.payeurSeul || session.app !== true)) {
+    return <VersEspace donnees={donnees} session={session} cle={cleRecue} />;
   }
 
   const deuxEspaces = !!session.estAdmin && !!session.aFiche;
