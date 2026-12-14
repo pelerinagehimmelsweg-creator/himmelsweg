@@ -2,6 +2,7 @@
 import { useState } from 'preact/hooks';
 import { useAbonnement } from '../composants/base.jsx';
 import { GROUPES, ROLES_DE_CHAPITRE, estChoriste, sansRolesDeChapitre } from '../donnees/modele.js';
+import { repartitionParAge, trancheAges } from '../donnees/repartition.js';
 
 const nomComplet = (m) => `${m.prenom ?? ''} ${m.nom ?? ''}`.trim();
 const initiales = (m) => `${m.prenom?.[0] ?? ''}${m.nom?.[0] ?? ''}`.toUpperCase();
@@ -94,6 +95,75 @@ export function AdminOrganisation({ donnees, chapitreId }) {
   );
 }
 
+/**
+ * Répartition automatique par tranche d'âge des pèlerins sans chapitre (inscription confirmée seulement) :
+ * aperçu d'abord, rien ne change avant « Valider ». Les pèlerins déjà placés ne bougent pas.
+ */
+function Repartition({ donnees, g, chapitres, duGroupe, sansChapitre, agir }) {
+  const [apercu, setApercu] = useState(null);
+  const [envoi, setEnvoi] = useState(false);
+  const confirmes = sansChapitre.filter((m) => m.statut !== 'en_attente');
+  if (!chapitres.length || !confirmes.length) return null;
+  const proposer = () => {
+    const ids = new Set(confirmes.map((m) => m.id));
+    // Taille des chapitres comptée sur les pèlerins déjà placés et ceux à placer.
+    setApercu(repartitionParAge(chapitres, duGroupe.filter((m) => ids.has(m.id) || chapitres.some((c) => c.id === m.chapitre))));
+  };
+  const valider = async () => {
+    setEnvoi(true);
+    const n = apercu.reduce((s, x) => s + x.ajouts.length, 0);
+    await agir(
+      () => Promise.all(apercu.flatMap((x) => x.ajouts.map((m) => donnees.modifierMembre(m.id, { chapitre: x.chapitre.id })))),
+      `${n} ${g === 'H' ? 'pèlerin' : 'pèlerine'}${n > 1 ? 's' : ''} réparti${g === 'F' ? 'e' : ''}${n > 1 ? 's' : ''} dans les chapitres. Vous pouvez encore déplacer chacun à la main.`,
+    );
+    setEnvoi(false);
+    setApercu(null);
+  };
+  if (!apercu) {
+    return (
+      <div class="repartition">
+        <button type="button" class="bouton petit secondaire" onClick={proposer}>
+          Répartir automatiquement {confirmes.length} {g === 'H' ? 'homme' : 'femme'}
+          {confirmes.length > 1 ? 's' : ''} sans chapitre
+        </button>
+        <small class="discret">Par tranche d’âge, en chapitres de taille égale. Vous verrez le résultat avant de valider.</small>
+      </div>
+    );
+  }
+  return (
+    <div class="repartition repartition-apercu">
+      <strong>Proposition, par tranche d’âge</strong>
+      <ul class="elements">
+        {apercu.map((x) => (
+          <li key={x.chapitre.id}>
+            <span>
+              <strong>{x.chapitre.nom}</strong>
+              <small>
+                {x.ajouts.length ? `+ ${x.ajouts.length} (${trancheAges(x.ajouts) || 'âge inconnu'})` : 'personne de plus'} · {x.total} au total
+              </small>
+              {x.ajouts.length > 0 && <small class="discret">{x.ajouts.map(nomComplet).join(', ')}</small>}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {sansChapitre.length > confirmes.length && (
+        <p class="discret">
+          {sansChapitre.length - confirmes.length} inscription{sansChapitre.length - confirmes.length > 1 ? 's' : ''} pas encore payée
+          {sansChapitre.length - confirmes.length > 1 ? 's' : ''} : à placer plus tard.
+        </p>
+      )}
+      <div class="actions">
+        <button type="button" class="bouton petit" onClick={valider} disabled={envoi}>
+          {envoi ? 'Enregistrement…' : 'Valider la répartition'}
+        </button>
+        <button type="button" class="lien-bouton" onClick={() => setApercu(null)} disabled={envoi}>
+          Annuler
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function BlocGroupe({ donnees, g, chapitres, membres, agir }) {
   const [nom, setNom] = useState('');
   const duGroupe = membres.filter((m) => m.groupe === g);
@@ -143,6 +213,7 @@ function BlocGroupe({ donnees, g, chapitres, membres, agir }) {
       ) : (
         <p class="discret">Aucun chapitre pour l’instant.</p>
       )}
+      <Repartition {...{ donnees, g, chapitres: liste, duGroupe, sansChapitre, agir }} />
       <form class="ajout-ligne" onSubmit={creer}>
         <input
           value={nom}

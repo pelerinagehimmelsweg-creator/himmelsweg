@@ -634,3 +634,14 @@ label.formulaire textarea { display: block; width: 100%; margin-top: .25rem; pad
 .ae-pied { font-size: .8rem; color: #8a7b74; margin-top: 1.2rem !important; }
 .suivi-email .en-cours { color: var(--rouge-fonce); }
 .suivi-email .erreur-texte { color: var(--rouge-fonce); }
+
+/* Tableau de bord : inscriptions ouvertes ou fermées */
+.ouverture { display: flex; align-items: center; justify-content: space-between; gap: .8rem; border-left: 5px solid #9a8f78; }
+.ouverture > div { display: grid; gap: .2rem; }
+.ouverture-oui { border-left-color: #2f7d4a; }
+.ouverture-non { border-left-color: var(--rouge, #b32d24); }
+
+/* Organisation : répartition automatique par âge */
+.repartition { display: grid; gap: .3rem; margin: .6rem 0; }
+.repartition-apercu { padding: .7rem; border: 1px dashed #cfc5ad; border-radius: 8px; }
+.repartition-apercu li > span { display: grid; gap: .15rem; }

@@ -677,7 +677,7 @@ function PaiementDemo({ donnees, ref_ }) {
       <h1>Ici, la page de paiement HelloAsso</h1>
       <p>
         En vrai, la personne paie <strong>{euros(etat.montant)}</strong> par carte sur le site de HelloAsso, puis revient
-        automatiquement sur l’app.
+        automatiquement sur la page de confirmation.
       </p>
       <div class="actions">
         <button

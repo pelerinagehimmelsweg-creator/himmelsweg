@@ -1,6 +1,8 @@
 // Espace admin : ses onglets (Tableau de bord, Pèlerins, Messages, Site, Réglages) et le bouton
 // qui fait passer de l'espace pèlerin à l'espace admin pour les admins aussi inscrits.
+import { useState } from 'preact/hooks';
 import { useAbonnement } from '../composants/base.jsx';
+import { CONFIG_DEPART } from '../donnees/questionnaire.js';
 import { LIENS } from '../donnees/modele.js';
 import { RESPONSABLES, titreDe } from '../donnees/responsables.js';
 import { useResponsables } from './contenus.jsx';
@@ -93,6 +95,7 @@ export function AdminTableau({ donnees, session }) {
           {ouvertes} alerte{ouvertes > 1 ? 's' : ''} accident en cours
         </a>
       )}
+      <OuvertureInscriptions donnees={donnees} />
       <div class="chiffres">
         <div>
           <strong>{personnes(regle)}</strong>
@@ -121,6 +124,50 @@ export function AdminTableau({ donnees, session }) {
         <Tuile href="#/accueil" titre="Accueil des pèlerins" texte="Ce que voit un pèlerin, avant, pendant, après" />
       </div>
     </>
+  );
+}
+
+/** Inscriptions ouvertes ou fermées, en un geste depuis le tableau de bord. */
+function OuvertureInscriptions({ donnees }) {
+  const config = useAbonnement((cb) => donnees.ecouterConfig(cb), [donnees], undefined);
+  const [msg, setMsg] = useState('');
+  const [envoi, setEnvoi] = useState(false);
+  if (!config) return null;
+  const ouverte = !!config.ouverte;
+  const reglementParDefaut = !config.reglement?.trim() || config.reglement === CONFIG_DEPART.reglement;
+  const basculer = async () => {
+    const question = ouverte
+      ? 'Fermer les inscriptions ? Le formulaire ne sera plus accessible ; les inscriptions déjà faites ne changent pas.'
+      : `Ouvrir les inscriptions ? Le formulaire sera accessible à tous depuis himmelsweg.fr.${reglementParDefaut ? '\n\nAttention : le règlement n’a pas encore été écrit (Réglages → Questionnaire et tarifs).' : ''}`;
+    if (!confirm(question)) return;
+    setEnvoi(true);
+    try {
+      await donnees.enregistrerConfig({ ...config, ouverte: !ouverte });
+      setMsg(ouverte ? 'Inscriptions fermées.' : 'Inscriptions ouvertes.');
+    } catch (e) {
+      setMsg(e.message);
+    } finally {
+      setEnvoi(false);
+    }
+  };
+  return (
+    <section class={`carte ouverture ${ouverte ? 'ouverture-oui' : 'ouverture-non'}`}>
+      <div>
+        <strong>{ouverte ? 'Inscriptions ouvertes' : 'Inscriptions fermées'}</strong>
+        <span class="discret">
+          {ouverte ? 'Le formulaire est accessible depuis himmelsweg.fr.' : 'Personne ne peut s’inscrire pour le moment.'}
+          {!ouverte && reglementParDefaut ? ' Pensez d’abord à écrire le règlement.' : ''}
+        </span>
+        {msg && (
+          <span class="discret" role="status">
+            {msg}
+          </span>
+        )}
+      </div>
+      <button type="button" class={`bouton petit ${ouverte ? 'secondaire' : ''}`} onClick={basculer} disabled={envoi}>
+        {ouverte ? 'Fermer' : 'Ouvrir'}
+      </button>
+    </section>
   );
 }
 
