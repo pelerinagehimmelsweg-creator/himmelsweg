@@ -616,3 +616,21 @@ label.formulaire textarea { display: block; width: 100%; margin-top: .25rem; pad
   .espace-editeur { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: start; }
   .espace-apercu { position: sticky; top: 1rem; }
 }
+
+/* Envoyer un e-mail (onglet Messages) */
+.compte-email { background: var(--blanc); border: 1px solid var(--creme-fonce); border-radius: 8px; padding: .6rem .8rem; margin: .2rem 0 1rem; }
+.compte-email p { margin: 0; }
+.compte-email .lien-bouton { margin-left: .6rem; }
+.compte-email .aide { margin: .35rem 0 0; }
+.adresses-email { margin: .5rem 0 0; padding-left: 1.1rem; max-height: 14rem; overflow: auto; font-size: .92rem; }
+.apercu-email { background: var(--blanc); border: 1px solid var(--creme-fonce); border-radius: var(--rayon); margin: .6rem 0 .3rem; overflow: hidden; }
+.ae-entete { padding: .6rem .9rem; border-bottom: 1px solid var(--creme-fonce); font-size: .9rem; display: grid; gap: .15rem; }
+.ae-entete .discret { display: inline-block; min-width: 1.8rem; font-size: .85rem; }
+.ae-objet { font-weight: 700; font-size: 1rem; margin-top: .2rem; }
+.ae-corps { font-family: Georgia, 'Times New Roman', serif; font-size: 1rem; line-height: 1.55; color: #2b211d; padding: .9rem; border-top: 4px solid var(--rouge); margin: .8rem .9rem .9rem; padding: .9rem 0 0; }
+.ae-corps p { margin: 0 0 .8rem; white-space: pre-line; }
+.ae-bouton { display: inline-block; background: var(--rouge); color: #fff; padding: .55rem 1.1rem; border-radius: 24px; font-weight: 700; font-family: var(--texte); }
+.ae-signature { color: #5b4b45; margin-top: 1.2rem !important; }
+.ae-pied { font-size: .8rem; color: #8a7b74; margin-top: 1.2rem !important; }
+.suivi-email .en-cours { color: var(--rouge-fonce); }
+.suivi-email .erreur-texte { color: var(--rouge-fonce); }

@@ -373,6 +373,10 @@ export function creerFirebase(config, urlScript, cleVapid) {
     async envoyerNotification({ cible, valeur, titre, texte, modele }) {
       return script('notifier', { idToken: await auth.currentUser.getIdToken(), cible, valeur, titre, texte, modele });
     },
+    // E-mail groupé depuis secretariat@ : envoyé par le script Google, suivi dans emailsGroupes (lecture seule).
+    envoyerEmail: async (m) => script('email', { idToken: await auth.currentUser.getIdToken(), ...m }),
+    essaiEmail: async (m) => script('emailEssai', { idToken: await auth.currentUser.getIdToken(), ...m }),
+    ecouterEmailsGroupes: (cb) => liste(collection(db, 'emailsGroupes'), (l) => cb(l.sort((a, b) => String(b.le).localeCompare(String(a.le))))),
     // Notifications programmées : rangées ici par les admins, envoyées par le script Google (toutes les 15 min).
     ecouterProgrammees: (cb) => liste(collection(db, 'programmees'), cb),
     programmerNotification: (n) => addDoc(collection(db, 'programmees'), { ...n, par: session?.email ?? '', cree: new Date().toISOString() }),

@@ -239,6 +239,12 @@ service cloud.firestore {
       allow read, write: if estAdmin();
     }
 
+    // E-mails groupés : écrits seulement par le script Google (secrétariat), suivis par les admins.
+    match /emailsGroupes/{id} {
+      allow read: if estAdmin();
+      allow write: if false;
+    }
+
     // Recommandations d'entreprises envoyées depuis himmelsweg.fr, sans compte (page Entreprises).
     // Chacun peut en créer une, bien formée ; seuls les admins les lisent et les effacent.
     match /recommandations/{id} {

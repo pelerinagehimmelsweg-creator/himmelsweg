@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { CONFIG_DEPART, QUESTIONS_DEPART } from '../../app/src/donnees/questionnaire.js';
-import { noyau } from './copier-noyau.mjs';
+import { NOYAUX, noyau } from './copier-noyau.mjs';
 
 const CODE = readFileSync(new URL('./Code.gs', import.meta.url), 'utf8');
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -16,7 +16,8 @@ const CLE_SA = {
 };
 const BASE = 'https://firestore.googleapis.com/v1/projects/himmelsweg-cbd26/databases/(default)/documents';
 
-function charger({ proprietes = {}, base = {}, paye = () => false, maintenant, sessions = {}, depot = {} } = {}) {
+function charger({ proprietes = {}, base = {}, paye = () => false, maintenant, sessions = {}, depot = {}, quotaEmails = 100, emailRefuse = () => false } = {}) {
+  const quota = { reste: quotaEmails };
   const github = new Map(Object.entries(depot).map(([k, v]) => [k, { contenu: v, sha: 'sha-' + k.length }]));
   const commits = [];
   const envoisFcm = [];
@@ -259,7 +260,16 @@ function charger({ proprietes = {}, base = {}, paye = () => false, maintenant, s
       },
       fetchAll: (demandes) => demandes.map(({ url, ...opts }) => ctx.UrlFetchApp.fetch(url, opts)),
     },
-    GmailApp: { getAliases: () => ['secretariat@himmelsweg.fr'], sendEmail: (...a) => emails.push(a) },
+    GmailApp: {
+      getAliases: () => ['secretariat@himmelsweg.fr'],
+      sendEmail: (...a) => {
+        if (quota.reste <= 0) throw new Error('Service invoked too many times for one day: email.');
+        if (emailRefuse(a[0])) throw new Error('Invalid email: ' + a[0]);
+        quota.reste--;
+        emails.push(a);
+      },
+    },
+    MailApp: { getRemainingDailyQuota: () => quota.reste },
     ContentService: {
       createTextOutput: (t) => ({ texte: t, setMimeType() { return this; } }),
       MimeType: { JSON: 'json' },
@@ -283,7 +293,7 @@ function charger({ proprietes = {}, base = {}, paye = () => false, maintenant, s
   for (const [k, v] of Object.entries(base)) ecrire(k, v);
   const lire = (chemin) => (docs.has(chemin) ? JSON.parse(JSON.stringify(s.depuisChamps(docs.get(chemin)))) : null);
   const appeler = (demande) => JSON.parse(s.doPost({ postData: { contents: JSON.stringify(demande) } }).texte);
-  return { ...s, classeurs, appels, emails, intentions, envoisFcm, props, docs, ecrire, lire, appeler, github, commits, fichiers, dossiers };
+  return { ...s, quota, classeurs, appels, emails, intentions, envoisFcm, props, docs, ecrire, lire, appeler, github, commits, fichiers, dossiers };
 }
 
 /** Base avec le questionnaire et les tarifs de départ. */
@@ -334,9 +344,8 @@ const MINEURE = {
 };
 const PAYEUR = { prenom: 'Paul', nom: 'Ott', email: 'Paul@Exemple.fr' };
 
-test('le noyau du questionnaire est le même dans l’app et dans le script', () => {
-  const source = readFileSync(new URL('../../app/src/donnees/questionnaire.js', import.meta.url), 'utf8');
-  assert.equal(noyau(CODE), noyau(source), 'Lancer : node google/app/copier-noyau.mjs');
+test('les noyaux (questionnaire, e-mail groupé) sont les mêmes dans l’app et dans le script', () => {
+  for (const n of NOYAUX) assert.equal(noyau(CODE, n), noyau(readFileSync(n.source, 'utf8'), n), 'Lancer : node google/app/copier-noyau.mjs');
 });
 
 test('une inscription crée les fiches et prépare le paiement HelloAsso au bon prix', () => {
@@ -1072,4 +1081,114 @@ test('bouton « Ouvrir l’application » : seulement pour les personnes cochée
   assert.deepEqual(s.appeler({ action: 'lienApp', idToken: 'jeton-pel1' }), { url: 'https://app.himmelsweg.fr/#cle=ClePaul_123456789012' });
   assert.match(s.appeler({ action: 'lienApp', idToken: 'jeton-pel2' }).erreur, /n’est pas ouverte/);
   assert.ok(s.appeler({ action: 'lienApp', idToken: 'faux' }).erreur);
+});
+
+/* E-mail groupé des admins */
+const POUR_EMAIL = {
+  'admins/directrice@gmail.com': {},
+  'membres/marie': { prenom: 'Marie', email: 'Famille.Kieffer@exemple.fr', roles: ['pelerin'], chapitre: 'A', statut: 'inscrit' },
+  'membres/paul': { prenom: 'Paul', email: 'famille.kieffer@exemple.fr', roles: ['pelerin', 'logistique'], chapitre: 'B', statut: 'inscrit' },
+  'membres/jean': { prenom: 'Jean', email: 'jean@exemple.fr', roles: ['pelerin'], chapitre: 'A', statut: 'inscrit', reponses: { chorale: 'Oui' } },
+  'membres/zoe': { prenom: 'Zoé', email: 'zoe@exemple.fr', roles: ['pelerin'], chapitre: 'A', statut: 'en_attente', dossier: 'd-zoe' },
+  'membres/parti': { prenom: 'Luc', email: 'luc@exemple.fr', roles: ['pelerin'], chapitre: 'A', statut: 'annule' },
+  'membres/sarah': { prenom: 'Sarah', email: 'directrice@gmail.com', roles: ['pelerin'], chapitre: 'B', statut: 'inscrit' },
+  'membres/marie/admin/lien': { cle: 'cle-marie-0123456789' },
+  'membres/paul/admin/lien': { cle: 'cle-paul-01234567890' },
+  'membres/jean/admin/lien': { cle: 'cle-jean-01234567890' },
+  'membres/sarah/admin/lien': { cle: 'cle-sarah-0123456789' },
+  'dossiers/d-zoe': { statut: 'en_attente', payeur: { prenom: 'Hélène', email: 'helene@exemple.fr' }, membres: ['zoe'], noms: ['Zoé Ott'], cree: new Date().toISOString(), relances: 2 },
+  'dossiers/d-ok': { statut: 'paye', payeur: { prenom: 'Jean', email: 'jean@exemple.fr' }, membres: ['jean'], noms: ['Jean Roth'], liensEnvoyes: true },
+};
+const EMAIL = { action: 'email', idToken: 'jeton-admin', cible: 'tous', sujet: 'Horaires du départ', texte: 'Rendez-vous à 7 h 30.\n\nApportez <votre> gourde.', signature: 'Sarah du Bourg, présidente du pèlerinage' };
+
+test('e-mail groupé : réservé aux admins, une adresse = un e-mail, prénoms et un bouton par personne', () => {
+  const s = charger({ base: POUR_EMAIL, sessions: SESSIONS });
+  assert.match(s.appeler({ ...EMAIL, idToken: 'jeton-pel1' }).erreur, /administrateurs/);
+  assert.match(s.appeler({ ...EMAIL, sujet: '' }).erreur, /objet/);
+  assert.equal(s.emails.length, 0);
+  const r = s.appeler(EMAIL);
+  assert.equal(r.total, 3); // famille Kieffer, Jean, Sarah (pas l'inscription en attente ni l'annulée)
+  assert.equal(r.personnes, 4);
+  assert.equal(r.envoyes, 3);
+  assert.equal(r.restants, 0);
+  const [, sujet, texte, options] = s.emails.find((e) => e[0] === 'famille.kieffer@exemple.fr');
+  assert.equal(sujet, 'Horaires du départ');
+  assert.match(texte, /^Bonjour Marie et Paul,/);
+  assert.match(texte, /Espace de Marie : https:\/\/himmelsweg\.fr\/mon-espace\/#cle=cle-marie-0123456789/);
+  assert.match(texte, /Espace de Paul : https:\/\/himmelsweg\.fr\/mon-espace\/#cle=cle-paul-01234567890/);
+  assert.match(texte, /Sarah du Bourg, présidente du pèlerinage$/);
+  assert.equal(options.from, 'secretariat@himmelsweg.fr');
+  assert.match(options.htmlBody, /&lt;votre&gt; gourde/); // le texte de l'admin n'est jamais pris pour du HTML
+  assert.ok(!/<votre>/.test(options.htmlBody));
+  const jean = s.emails.find((e) => e[0] === 'jean@exemple.fr');
+  assert.match(jean[2], /^Bonjour Jean,[\s\S]*Ouvrir mon espace : https:\/\/himmelsweg\.fr\/mon-espace\/#cle=cle-jean-01234567890/);
+  // Suivi dans l'app
+  const suivi = s.lire('emailsGroupes/' + r.id);
+  assert.equal(suivi.envoyes, 3);
+  assert.deepEqual(suivi.restants, []);
+  assert.ok(suivi.fini);
+  assert.equal(suivi.par, 'directrice@gmail.com');
+  // Double clic : une minute entre deux envois groupés
+  assert.match(s.appeler(EMAIL).erreur, /minute/);
+  assert.ok(!/\btu\b|\btoi\b/.test(s.emails.map((e) => e[2]).join(' ')));
+});
+
+test('e-mail groupé : chapitre, équipe, chorale, et relance des non payés vers le paiement', () => {
+  const s = charger({ base: POUR_EMAIL, sessions: SESSIONS });
+  s.appeler({ ...EMAIL, cible: 'chapitre', valeur: 'A' });
+  assert.deepEqual(s.emails.map((e) => e[0]).sort(), ['famille.kieffer@exemple.fr', 'jean@exemple.fr']);
+  assert.match(s.emails.find((e) => e[0] === 'famille.kieffer@exemple.fr')[2], /^Bonjour Marie,[\s\S]*Ouvrir mon espace/); // Paul est dans le chapitre B
+  const s2 = charger({ base: POUR_EMAIL, sessions: SESSIONS });
+  s2.appeler({ ...EMAIL, cible: 'role', valeur: 'logistique' });
+  assert.deepEqual(s2.emails.map((e) => e[0]), ['famille.kieffer@exemple.fr']);
+  assert.match(s2.emails[0][2], /^Bonjour Paul,/);
+  const s3 = charger({ base: POUR_EMAIL, sessions: SESSIONS });
+  s3.appeler({ ...EMAIL, cible: 'role', valeur: 'chorale' });
+  assert.deepEqual(s3.emails.map((e) => e[0]), ['jean@exemple.fr']);
+  const s4 = charger({ base: POUR_EMAIL, sessions: SESSIONS });
+  assert.match(s4.appeler({ ...EMAIL, cible: 'chapitre', valeur: '' }).erreur, /à qui/);
+  const np = s4.appeler({ ...EMAIL, cible: 'non_payes' });
+  assert.equal(np.total, 1);
+  assert.equal(s4.emails[0][0], 'helene@exemple.fr');
+  assert.match(s4.emails[0][2], /^Bonjour Hélène,[\s\S]*Payer mon inscription : https:\/\/app\.himmelsweg\.fr\/inscription\/payer\?ref=d-zoe/);
+});
+
+test('e-mail groupé : limite Gmail du jour, la suite part au suivi suivant, jamais deux fois', () => {
+  const s = charger({ base: POUR_EMAIL, sessions: SESSIONS, quotaEmails: 17 }); // réserve de 15 : 2 possibles
+  const r = s.appeler(EMAIL);
+  assert.equal(r.envoyes, 2);
+  assert.equal(r.restants, 1);
+  assert.ok(!s.lire('emailsGroupes/' + r.id).fini);
+  s.suivre(); // toujours à la limite : la réserve reste pour les e-mails automatiques
+  assert.equal(s.emails.length, 2);
+  s.quota.reste = 100; // le lendemain
+  s.suivre();
+  assert.equal(s.emails.length, 3);
+  assert.equal(new Set(s.emails.map((e) => e[0])).size, 3);
+  const suivi = s.lire('emailsGroupes/' + r.id);
+  assert.equal(suivi.envoyes, 3);
+  assert.ok(suivi.fini);
+  s.suivre();
+  assert.equal(s.emails.length, 3);
+});
+
+test('e-mail groupé : une adresse refusée est notée, les autres partent', () => {
+  const s = charger({ base: POUR_EMAIL, sessions: SESSIONS, emailRefuse: (a) => a === 'jean@exemple.fr' });
+  const r = s.appeler(EMAIL);
+  assert.equal(r.envoyes, 2);
+  assert.equal(r.echecs, 1);
+  assert.deepEqual(s.lire('emailsGroupes/' + r.id).echecs, ['jean@exemple.fr']);
+});
+
+test('e-mail groupé : l’essai part seulement à l’admin, avec son prénom et son bouton, sans suivi', () => {
+  const s = charger({ base: POUR_EMAIL, sessions: SESSIONS });
+  const r = s.appeler({ ...EMAIL, action: 'emailEssai' });
+  assert.equal(r.a, 'directrice@gmail.com');
+  assert.equal(s.emails.length, 1);
+  const [a, sujet, texte] = s.emails[0];
+  assert.equal(a, 'directrice@gmail.com');
+  assert.equal(sujet, '[Essai] Horaires du départ');
+  assert.match(texte, /^Bonjour Sarah,[\s\S]*Ouvrir mon espace : https:\/\/himmelsweg\.fr\/mon-espace\/#cle=cle-sarah-0123456789/);
+  assert.equal([...s.docs.keys()].filter((k) => k.startsWith('emailsGroupes/')).length, 0);
+  assert.match(s.appeler({ ...EMAIL, action: 'emailEssai', idToken: 'jeton-pel1' }).erreur, /administrateurs/);
 });
