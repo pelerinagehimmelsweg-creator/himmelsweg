@@ -72,7 +72,6 @@ function doPost(e) {
   }
   try {
     if (demande.action === 'connexion') return json_(connexion_(demande));
-    if (demande.action === 'connexionAdmin') return json_(connexionAdmin_(demande));
     if (demande.action === 'lienAdmin') return json_(lienAdmin_(demande));
     if (demande.action === 'connexionLienAdmin') return json_(connexionLienAdmin_(demande));
     if (demande.action === 'lienEspace') return json_(lienEspace_(demande));
@@ -221,27 +220,13 @@ function lienApp_(d) {
 }
 
 /**
- * Un admin (connecté avec Google) qui est aussi inscrit : on ouvre la session de sa fiche de pèlerin,
- * avec ses droits d'admin attachés (adminEmail, revérifié à chaque lecture dans la liste des admins).
- * d = { idToken (session Google), membreId } ; la fiche doit porter la même adresse e-mail.
- */
-function connexionAdmin_(d) {
-  const appelant = qui_(d.idToken);
-  if (!appelant.admin || !appelant.email) throw refus_('Réservé aux administrateurs.');
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(d.membreId || '')) throw refus_('Demande invalide.');
-  const m = lireDocument_('membres/' + d.membreId);
-  if (!m || String(m.email || '').trim().toLowerCase() !== appelant.email) throw refus_('Aucune fiche de pèlerin à cette adresse.');
-  return { jeton: jetonDeConnexion_(d.membreId, { adminEmail: appelant.email }) };
-}
-
-/**
- * Connexion admin sans Google : depuis l'espace admin, un admin envoie à un autre admin (par le secrétariat)
- * un lien de connexion valable une seule fois et quelques jours.
+ * Connexion des admins : un seul lien par admin, permanent, envoyé par e-mail depuis le secrétariat.
+ * Le même lien marche sur tous ses appareils, tant que son adresse est dans la liste des admins.
+ * Depuis l'espace admin, un admin l'envoie à un autre admin (invitation, lien perdu) ou se l'envoie à lui-même.
  * d = { idToken (admin qui envoie), email (admin qui reçoit, éventuellement lui-même), de (nom de l'expéditeur),
  *       invitation (true : e-mail d'accueil d'un nouvel admin), prenom }
  * Le lien n'est jamais renvoyé à l'app : il ne part qu'à l'adresse de l'admin, pour qu'aucun admin n'entre au nom d'un autre.
  */
-const LIEN_ADMIN_JOURS = 7;
 function lienAdmin_(d) {
   const appelant = qui_(d.idToken);
   if (!appelant.admin) throw refus_('Réservé aux administrateurs.');
@@ -252,36 +237,50 @@ function lienAdmin_(d) {
   const cleCache = 'lien_admin_' + email;
   if (cache.get(cleCache)) throw refus_('Un lien vient déjà de partir vers cette adresse. Réessayez dans une minute.');
   cache.put(cleCache, '1', 60);
-  const cle = nouvelleCle_();
-  enregistrer_([ecriture_('liensAdmin/' + cle, { email, par: appelant.email || '', expire: new Date(Date.now() + LIEN_ADMIN_JOURS * 86400000) }, { existe: false })]);
+  // Toujours le même lien pour un admin : on reprend le sien s'il existe (les anciens liens à durée limitée sont remplacés).
+  const siens = listerCollection_('liensAdmin').filter((l) => String(l.email || '').toLowerCase() === email);
+  let cle = (siens.filter((l) => !l.expire)[0] || {}).id;
+  const ecritures = siens.filter((l) => l.id !== cle).map((l) => ({ delete: nomDocument_('liensAdmin/' + l.id) }));
+  if (!cle) {
+    cle = nouvelleCle_();
+    ecritures.push(ecriture_('liensAdmin/' + cle, { email, par: appelant.email || '', cree: new Date() }, { existe: false }));
+  }
+  if (ecritures.length) enregistrer_(ecritures);
   const lien = `${ADRESSE_APP}/#admin=${cle}`;
   const court = (v, n) => String(v || '').replace(/[\r\n]+/g, ' ').trim().slice(0, n);
   const de = court(d.de, 80);
   const prenom = court(d.prenom, 40);
-  const validite = `Ce lien est valable ${LIEN_ADMIN_JOURS} jours et ne sert qu’une fois : ouvrez-le sur le téléphone ou l’ordinateur où vous voulez utiliser l’app. Pour un autre appareil, demandez un nouveau lien (vous pouvez aussi vous l’envoyer vous-même depuis l’espace admin). Si vous êtes aussi inscrit au pèlerinage, vous retrouverez vos deux espaces, pèlerin et admin.`;
+  const garder = 'Gardez précieusement cet e-mail : ce lien est votre accès personnel à l’espace admin, sur votre téléphone comme sur votre ordinateur, aussi souvent que nécessaire. Ne le transmettez à personne. Si vous êtes aussi inscrit au pèlerinage, vous y retrouverez vos deux espaces, pèlerin et admin.';
   const moiMeme = appelant.email && appelant.email === email;
   let sujet, texte;
   if (d.invitation) {
     sujet = 'Vous êtes administrateur de l’application du pèlerinage Himmelsweg';
-    texte = [prenom ? `Bonjour ${prenom},` : 'Bonjour,', '', 'Vous êtes maintenant administrateur de l’application du pèlerinage Himmelsweg : inscriptions, chapitres, notifications, site internet.', '', 'Pour vous connecter, ouvrez ce lien :', lien, '', validite, '', 'À bientôt sur le chemin du Ciel,', de || 'Le secrétariat du pèlerinage', 'Pèlerinage Himmelsweg'];
+    texte = [prenom ? `Bonjour ${prenom},` : 'Bonjour,', '', 'Vous êtes maintenant administrateur de l’application du pèlerinage Himmelsweg : inscriptions, chapitres, notifications, site internet.', '', 'Pour vous connecter, ouvrez ce lien :', lien, '', garder, '', 'À bientôt sur le chemin du Ciel,', de || 'Le secrétariat du pèlerinage', 'Pèlerinage Himmelsweg'];
   } else {
-    sujet = 'Votre lien de connexion à l’application Himmelsweg';
-    const intro = moiMeme ? 'Voici le lien de connexion que vous avez demandé' : (de ? de + ' vous envoie' : 'Voici') + ' votre lien de connexion';
-    texte = ['Bonjour,', '', intro + ' à l’application du pèlerinage Himmelsweg, comme administrateur :', lien, '', validite, '', 'Le secrétariat du pèlerinage Himmelsweg'];
+    sujet = 'Votre lien admin pour l’application Himmelsweg';
+    const intro = moiMeme ? 'Voici votre lien admin, que vous avez demandé,' : (de ? de + ' vous renvoie' : 'Voici') + ' votre lien admin';
+    texte = ['Bonjour,', '', intro + ' pour l’application du pèlerinage Himmelsweg :', lien, '', garder, '', 'Le secrétariat du pèlerinage Himmelsweg'];
   }
-  envoyer_(email, sujet, texte.join('\n'), lien, d.invitation ? 'Ouvrir l’application' : 'Me connecter');
+  envoyer_(email, sujet, texte.join('\n'), lien, d.invitation ? 'Ouvrir l’application' : 'Ouvrir l’espace admin');
   return { envoye: true };
 }
 
 function connexionLienAdmin_(d) {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(d.cle || '')) throw refus_('Demande invalide.');
   const lien = lireDocument_('liensAdmin/' + d.cle);
-  const perime = 'Ce lien a expiré ou a déjà servi. Demandez-en un nouveau à un administrateur.';
+  const perime = 'Ce lien n’est plus valable. Demandez votre lien admin à un autre administrateur.';
   if (!lien || !lien.email) throw refus_(perime);
-  enregistrer_([{ delete: nomDocument_('liensAdmin/' + d.cle) }]); // une seule fois
-  if (!(new Date(lien.expire).getTime() > Date.now())) throw refus_(perime); // date illisible : périmé aussi
+  // Ancien lien à durée limitée (avant décembre 2026) : il marche jusqu'à sa date, puis disparaît.
+  if (lien.expire && !(new Date(lien.expire).getTime() > Date.now())) {
+    enregistrer_([{ delete: nomDocument_('liensAdmin/' + d.cle) }]);
+    throw refus_(perime);
+  }
   const email = String(lien.email).toLowerCase();
-  if (!lireDocument_('admins/' + encodeURIComponent(email))) throw refus_('Cette adresse n’est plus administratrice.');
+  if (!lireDocument_('admins/' + encodeURIComponent(email))) {
+    // Admin retiré : son lien est détruit ; s'il redevient admin, il en recevra un nouveau.
+    enregistrer_([{ delete: nomDocument_('liensAdmin/' + d.cle) }]);
+    throw refus_('Cette adresse n’est plus administratrice.');
+  }
   // Aussi inscrit : on ouvre sa fiche de pèlerin, avec ses droits d'admin attachés.
   const fiches = listerCollection_('membres').filter((m) => String(m.email || '').trim().toLowerCase() === email);
   const fiche = fiches.filter((m) => m.statut !== 'en_attente')[0] || fiches[0];
@@ -685,7 +684,7 @@ function qui_(idToken) {
   const u = (JSON.parse(rep.getContentText()).users || [])[0];
   if (!u) throw refus_('Session expirée : rouvrez l’app et réessayez.');
   let email = u.email && u.emailVerified ? String(u.email).toLowerCase() : '';
-  // Admin entré par sa fiche de pèlerin (connexionAdmin_) : l'adresse est dans le jeton, déjà vérifié ci-dessus.
+  // Admin entré par son lien admin : l'adresse est dans le jeton, déjà vérifié ci-dessus.
   if (!email) {
     try {
       let morceau = String(idToken).split('.')[1] || '';

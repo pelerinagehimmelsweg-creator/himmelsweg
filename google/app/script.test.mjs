@@ -836,21 +836,11 @@ test('invitation par un admin : e-mail du secrétariat, lien vers l’app seulem
   assert.ok(!/tu |toi/.test(s.emails.map((e) => e[2]).join(' ')));
 });
 
-test('admin aussi inscrit : Google ouvre la session de sa fiche, avec ses droits d’admin', () => {
-  const sessions = {
-    ...SESSIONS,
-    'jeton-sarah': { localId: 'google-sarah', email: 'Sarah@gmail.com', emailVerified: true },
-  };
+test('admin entré par son lien admin : reconnu par l’adresse du jeton, tant qu’il est dans la liste', () => {
+  const sessions = { ...SESSIONS };
   const base = { ...EQUIPE, 'admins/sarah@gmail.com': { nom: 'Sarah' }, 'membres/pel1': { ...EQUIPE['membres/pel1'], email: 'sarah@gmail.com' } };
-  const s = charger({ base, sessions });
-  // Pas admin, ou fiche à une autre adresse : refus.
-  assert.match(s.appeler({ action: 'connexionAdmin', idToken: 'jeton-pel1', membreId: 'pel1' }).erreur, /administrateurs/);
-  assert.match(s.appeler({ action: 'connexionAdmin', idToken: 'jeton-sarah', membreId: 'secu' }).erreur, /Aucune fiche/);
-  assert.ok(s.appeler({ action: 'connexionAdmin', idToken: 'jeton-sarah', membreId: '../admins' }).erreur);
-  const ok = s.appeler({ action: 'connexionAdmin', idToken: 'jeton-sarah', membreId: 'pel1' });
-  const contenu = JSON.parse(Buffer.from(ok.jeton.split('.')[1], 'base64url'));
-  assert.equal(contenu.uid, 'pel1');
-  assert.deepEqual(contenu.claims, { adminEmail: 'sarah@gmail.com' });
+  // Plus de connexion Google pour entrer dans sa fiche : l'action n'existe plus.
+  assert.ok(charger({ base, sessions }).appeler({ action: 'connexionAdmin', idToken: 'jeton-admin', membreId: 'pel1' }).erreur);
 
   // Avec cette session (sans e-mail Google, adresse dans le jeton), le script la reconnaît comme admin.
   const idToken = ['x', Buffer.from(JSON.stringify({ user_id: 'pel1', adminEmail: 'sarah@gmail.com' })).toString('base64url'), 'y'].join('.');
@@ -864,7 +854,7 @@ test('admin aussi inscrit : Google ouvre la session de sa fiche, avec ses droits
   assert.match(s3.appeler({ action: 'notifier', idToken, cible: 'tous', titre: 'x', texte: 'y' }).erreur, /administrateurs/);
 });
 
-test('connexion admin par e-mail : lien envoyé depuis l’espace admin, une seule fois, fiche de pèlerin retrouvée', () => {
+test('lien admin : un seul par admin, permanent, envoyé par le secrétariat, fiche de pèlerin retrouvée', () => {
   const base = { ...EQUIPE, 'admins/sarah@exemple.fr': { nom: 'Sarah' }, 'admins/abbe@exemple.fr': { nom: 'Abbé' }, 'membres/pel1': { ...EQUIPE['membres/pel1'], email: 'Sarah@Exemple.fr' } };
   const s = charger({ base, sessions: SESSIONS });
   const envoi = { action: 'lienAdmin', idToken: 'jeton-admin', de: 'Abbé Molin' };
@@ -879,38 +869,54 @@ test('connexion admin par e-mail : lien envoyé depuis l’espace admin, une seu
   assert.equal(s.emails.length, 1);
   const [a, sujet, texte, options] = s.emails[0];
   assert.equal(a, 'sarah@exemple.fr');
-  assert.match(sujet, /lien de connexion/);
-  assert.match(texte, /Abbé Molin vous envoie/);
-  assert.match(texte, /7 jours/);
-  assert.ok(!/Google/.test(texte));
+  assert.match(sujet, /lien admin/);
+  assert.match(texte, /Abbé Molin vous renvoie/);
+  assert.match(texte, /Gardez précieusement cet e-mail/);
+  assert.ok(!/Google|7 jours|une fois/.test(texte));
   assert.equal(options.from, 'secretariat@himmelsweg.fr');
   const cle = /#admin=([A-Za-z0-9_-]+)/.exec(texte)[1];
-  // Pas un deuxième lien dans la minute.
+  // Pas un deuxième e-mail dans la minute.
   assert.match(s.appeler({ ...envoi, email: 'sarah@exemple.fr' }).erreur, /minute/);
   assert.equal(s.emails.length, 1);
 
-  const ok = s.appeler({ action: 'connexionLienAdmin', cle });
-  const contenu = JSON.parse(Buffer.from(ok.jeton.split('.')[1], 'base64url'));
-  assert.equal(contenu.uid, 'pel1');
-  assert.deepEqual(contenu.claims, { adminEmail: 'sarah@exemple.fr' });
-  // Le lien ne sert qu'une fois.
-  assert.match(s.appeler({ action: 'connexionLienAdmin', cle }).erreur, /expiré ou a déjà servi/);
+  // Le lien sert autant de fois qu'il faut (téléphone, ordinateur…), toujours vers sa fiche.
+  for (let i = 0; i < 3; i++) {
+    const ok = s.appeler({ action: 'connexionLienAdmin', cle });
+    const contenu = JSON.parse(Buffer.from(ok.jeton.split('.')[1], 'base64url'));
+    assert.equal(contenu.uid, 'pel1');
+    assert.deepEqual(contenu.claims, { adminEmail: 'sarah@exemple.fr' });
+  }
 
   // Admin sans fiche, invité : e-mail d'accueil avec son lien ; identifiant à part, toujours le même.
   s.appeler({ ...envoi, email: 'abbe@exemple.fr', invitation: true, prenom: 'Jean' });
   assert.match(s.emails[1][1], /Vous êtes administrateur/);
   assert.match(s.emails[1][2], /Bonjour Jean,[\s\S]*#admin=/);
-  // Un admin peut s'envoyer un lien à lui-même (adresse de session : directrice@gmail.com, admin dans EQUIPE).
+  const cleAbbe = /#admin=([A-Za-z0-9_-]+)/.exec(s.emails[1][2])[1];
+  const uid = JSON.parse(Buffer.from(s.appeler({ action: 'connexionLienAdmin', cle: cleAbbe }).jeton.split('.')[1], 'base64url')).uid;
+  assert.match(uid, /^admin-/);
+  // Un admin peut s'envoyer son lien (adresse de session : directrice@gmail.com, admin dans EQUIPE).
   const r = s.appeler({ ...envoi, email: 'directrice@gmail.com' });
   assert.ok(r.envoye, r.erreur);
   assert.match(s.emails[2][2], /que vous avez demandé/);
-  const cle2 = /#admin=([A-Za-z0-9_-]+)/.exec(s.emails[1][2])[1];
-  const uid = JSON.parse(Buffer.from(s.appeler({ action: 'connexionLienAdmin', cle: cle2 }).jeton.split('.')[1], 'base64url')).uid;
-  assert.match(uid, /^admin-/);
 
-  // Lien expiré : refusé.
+  // Ancien lien à durée limitée de Sarah : remplacé par son lien permanent au prochain envoi.
+  s.ecrire('liensAdmin/AncienLienSarah_12345', { email: 'sarah@exemple.fr', expire: new Date(Date.now() + 86400000).toISOString() });
+  assert.ok(s.appeler({ action: 'connexionLienAdmin', cle: 'AncienLienSarah_12345' }).jeton, 'un ancien lien marche jusqu’à sa date');
+  const s2 = charger({ base: { ...base, 'liensAdmin/AncienLienSarah_12345': { email: 'sarah@exemple.fr', expire: new Date(Date.now() + 86400000).toISOString() }, ['liensAdmin/' + cle]: { email: 'sarah@exemple.fr', par: 'directrice@gmail.com' } }, sessions: SESSIONS });
+  s2.appeler({ ...envoi, email: 'sarah@exemple.fr' });
+  assert.equal(/#admin=([A-Za-z0-9_-]+)/.exec(s2.emails[0][2])[1], cle, 'toujours le même lien');
+  assert.equal(s2.lire('liensAdmin/AncienLienSarah_12345'), null);
+
+  // Ancien lien expiré : refusé et effacé.
   s.ecrire('liensAdmin/CleExpiree_1234567890', { email: 'abbe@exemple.fr', expire: new Date(Date.now() - 1000).toISOString() });
-  assert.match(s.appeler({ action: 'connexionLienAdmin', cle: 'CleExpiree_1234567890' }).erreur, /expiré/);
+  assert.match(s.appeler({ action: 'connexionLienAdmin', cle: 'CleExpiree_1234567890' }).erreur, /plus valable/);
+
+  // Admin retiré : son lien ne marche plus et disparaît.
+  const sansSarah = { ...base, ['liensAdmin/' + cle]: { email: 'sarah@exemple.fr', par: 'directrice@gmail.com' } };
+  delete sansSarah['admins/sarah@exemple.fr'];
+  const s3 = charger({ base: sansSarah, sessions: SESSIONS });
+  assert.match(s3.appeler({ action: 'connexionLienAdmin', cle }).erreur, /plus administratrice/);
+  assert.equal(s3.lire('liensAdmin/' + cle), null);
 });
 
 test('tableur du Drive : inscrits, chapitres, équipes, paiements et santé à part, réécrit seulement si ça change', () => {

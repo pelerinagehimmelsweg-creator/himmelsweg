@@ -76,10 +76,11 @@ Le script Google (à venir) récupérera les inscrits HelloAsso, enverra les lie
 
 ## Espace pèlerin et espace admin
 
-Un admin se connecte avec le lien reçu par e-mail : envoyé avec l'invitation d'admin, ou depuis
-Réglages → Présidente, aumônier et admins (« Envoyer un lien », ou « M’envoyer un lien » pour un autre appareil ; e-mail du secrétariat,
-valable 7 jours et une seule fois. L'écran de connexion ne parle plus des admins ; en secours, app.himmelsweg.fr/#/secours garde
-« Se connecter avec Google » : actions `lienAdmin` et `connexionLienAdmin` du script). S'il est aussi inscrit (fiche de pèlerin à la même adresse e-mail), le script Google
-ouvre la session de sa fiche avec ses droits d'admin attachés (`connexionAdmin`, jeton portant `adminEmail`, revérifié
-dans `admins` à chaque lecture). Un bouton **Pèlerin / Admin** en haut de l'app fait passer d'un espace à l'autre ;
+Un admin se connecte avec **son lien admin**, le seul accès à l'espace admin : un lien par admin, permanent, valable
+sur tous ses appareils tant que son adresse est dans `admins`. Il part par e-mail depuis secretariat@himmelsweg.fr, avec
+l'invitation d'admin, ou depuis Réglages → Présidente, aumônier et admins (« Renvoyer son lien », « M’envoyer mon lien ») ;
+c'est toujours le même lien (`liensAdmin/{cle}`, actions `lienAdmin` et `connexionLienAdmin` du script). Un admin retiré
+perd l'accès et son lien est détruit. Il n'y a plus de connexion Google (supprimée en décembre 2026) ; l'écran de connexion
+ne parle pas des admins. S'il est aussi inscrit (fiche de pèlerin à la même adresse e-mail), le lien admin ouvre la
+session de sa fiche avec ses droits d'admin attachés (jeton portant `adminEmail`, revérifié dans `admins` à chaque lecture). Un bouton **Pèlerin / Admin** en haut de l'app fait passer d'un espace à l'autre ;
 l'app rouvre le dernier espace utilisé. L'espace admin a ses onglets : Tableau, Pèlerins, Messages, Site, Réglages.

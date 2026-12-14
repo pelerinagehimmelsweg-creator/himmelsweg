@@ -1,15 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import logo from '../composants/logo.png';
 
-// Écran de connexion : seulement le lien personnel. Les admins entrent par le lien qu'un admin leur envoie.
-// Secours : app.himmelsweg.fr/#/secours garde la connexion Google (adresse à ne pas diffuser).
-export function Connexion({ donnees, erreur, secours }) {
-  const [msg, setMsg] = useState('');
-  const google = () =>
-    donnees
-      .connexionGoogle()
-      .then(() => history.replaceState(null, '', '#/'))
-      .catch((e) => setMsg(e.message));
+// Écran de connexion : seulement le lien personnel. Les admins entrent par leur lien admin, reçu du secrétariat
+// (renvoyé par un autre admin s'il est perdu). Il n'y a plus de connexion Google.
+export function Connexion({ donnees, erreur }) {
 
   return (
     <div class="connexion">
@@ -17,7 +11,7 @@ export function Connexion({ donnees, erreur, secours }) {
       <h1>Himmelsweg</h1>
       <p class="intro">L’application du pèlerinage, 7, 8 et 9 mai 2027.</p>
 
-      {(erreur || msg) && <p class="alerte">{erreur || msg}</p>}
+      {erreur && <p class="alerte">{erreur}</p>}
 
       <section class="carte">
         <h2>Votre lien personnel</h2>
@@ -45,14 +39,6 @@ export function Connexion({ donnees, erreur, secours }) {
         </section>
       )}
 
-      {secours && donnees.mode !== 'demo' && (
-        <section class="carte">
-          <h2>Connexion de secours</h2>
-          <button type="button" class="bouton secondaire" onClick={google}>
-            Se connecter avec Google
-          </button>
-        </section>
-      )}
     </div>
   );
 }

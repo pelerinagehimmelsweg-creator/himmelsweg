@@ -206,7 +206,7 @@ export function AdminInviter({ donnees, session, type: typeDepart }) {
             autocomplete="off"
           />
         </label>
-        {type === 'admin' && <small class="aide">Il reçoit à cette adresse son lien de connexion, valable 7 jours et une seule fois.</small>}
+        {type === 'admin' && <small class="aide">Il reçoit à cette adresse, depuis secretariat@himmelsweg.fr, son lien admin : un seul lien, valable sur tous ses appareils.</small>}
 
         {type === 'equipe' && (
           <>
@@ -299,9 +299,9 @@ function ResultatInvitation({ r, de, fermer }) {
       {r.note && <p>{r.note}</p>}
       {r.emailEnvoye && <p class="info">E-mail envoyé à {r.email} depuis secretariat@himmelsweg.fr.</p>}
       {r.type === 'admin' && !r.emailEnvoye && (
-        <p class="alerte">L’e-mail n’est pas parti ({r.emailErreur}). Réessayez avec « Envoyer un lien » dans Réglages → Présidente, aumônier et admins.</p>
+        <p class="alerte">L’e-mail n’est pas parti ({r.emailErreur}). Réessayez avec « Renvoyer son lien » dans Réglages → Présidente, aumônier et admins.</p>
       )}
-      {r.type === 'admin' && r.emailEnvoye && <p class="discret">Il contient son lien de connexion, valable 7 jours et une seule fois.</p>}
+      {r.type === 'admin' && r.emailEnvoye && <p class="discret">Il contient son lien admin, qui marche sur tous ses appareils.</p>}
       {r.type !== 'admin' && r.email && !r.emailEnvoye && <p class="alerte">L’e-mail n’est pas parti ({r.emailErreur}). Envoyez le lien ci-dessous vous-même.</p>}
       {r.type !== 'admin' && (
         <>
@@ -350,7 +350,7 @@ export function AdminResponsables({ donnees, session }) {
     setMsg('');
     try {
       await donnees.envoyerLienAdmin(a.id, signataire(resp, session));
-      setMsg(`Lien de connexion envoyé à ${a.id === monEmail ? 'votre adresse' : a.nom || a.id}, depuis secretariat@himmelsweg.fr. Il est valable 7 jours et ne sert qu’une fois.`);
+      setMsg(`Lien admin renvoyé à ${a.id === monEmail ? 'votre adresse' : a.nom || a.id}, depuis secretariat@himmelsweg.fr. C’est toujours le même lien, valable sur tous ses appareils.`);
     } catch (e) {
       setMsg(e.message);
     }
@@ -445,7 +445,7 @@ export function AdminResponsables({ donnees, session }) {
                   </span>
                   <span class="actions-admin">
                     <button type="button" class="lien-bouton" disabled={envoiLien === a.id} onClick={() => envoyerLien(a)}>
-                      {envoiLien === a.id ? 'Envoi…' : a.id === monEmail ? 'M’envoyer un lien' : 'Envoyer un lien'}
+                      {envoiLien === a.id ? 'Envoi…' : a.id === monEmail ? 'M’envoyer mon lien' : 'Renvoyer son lien'}
                     </button>
                     {!protege && (
                       <button type="button" class="lien-bouton danger" onClick={() => retirer(a)}>
@@ -458,8 +458,8 @@ export function AdminResponsables({ donnees, session }) {
             })}
         </ul>
         <p class="discret">
-          Les administrateurs se connectent avec le lien reçu par e-mail (valable 7 jours, une seule fois). « M’envoyer un lien » sert pour un nouveau
-          téléphone ou un ordinateur.
+          Chaque administrateur a un seul lien admin, envoyé par e-mail depuis secretariat@himmelsweg.fr. Il marche sur tous ses appareils, tant
+          qu’il est dans cette liste. S’il l’a perdu, « Renvoyer son lien » lui renvoie le même.
           Les adresses ajoutées dans la console Firebase apparaissent aussi ici.
         </p>
       </section>
@@ -554,7 +554,7 @@ function DesignerResponsable({ donnees, quoi, resp, membres, fermer }) {
       </label>
       <small class="aide">
         {quoi === 'presidente' ? 'Elle' : 'Il'} devient administrat{quoi === 'presidente' ? 'rice' : 'eur'} et se connecte avec le lien envoyé à cette adresse
-        (« Envoyer un lien » dans la liste des administrateurs). Son lien personnel de pèlerin continue de marcher.
+        (« Renvoyer son lien » dans la liste des administrateurs). Son lien personnel de pèlerin continue de marcher.
       </small>
       <div class="actions">
         <button class="bouton" disabled={envoi}>
