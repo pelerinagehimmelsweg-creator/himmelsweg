@@ -296,6 +296,10 @@ test('notifications programmées : réservées aux admins', async () => {
   await assertFails(getDocs(collection(membre('chefA'), 'programmees')));
   await assertFails(setDoc(doc(membre('logi'), 'programmees/p2'), { titre: 'x' }));
   await assertSucceeds(deleteDoc(doc(admin(), 'programmees/p1')));
+  // E-mails groupés : lus par les admins, écrits seulement par le script Google.
+  await assertFails(setDoc(doc(admin(), 'emailsGroupes/e1'), { sujet: 'x' }));
+  await assertSucceeds(getDocs(collection(admin(), 'emailsGroupes')));
+  await assertFails(getDocs(collection(membre('chefA'), 'emailsGroupes')));
 });
 
 // ----- Présidente, aumônier, administrateurs et invitations -----

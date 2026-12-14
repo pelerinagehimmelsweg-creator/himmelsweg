@@ -3,6 +3,7 @@
 
 import { CHAPITRES, CONTENUS, PERSONAS, bilanExemple, dossiersExemple, membresExemple } from './exemples.js';
 import { droits, estChoriste, sansRolesDeChapitre } from './modele.js';
+import { destinatairesEmail } from './emails.js';
 import { REPERES_EXEMPLE, TRACES_EXEMPLE } from './carte.js';
 import { PARCOURS_DEPART, REPAS_CONFIG_DEPART, compterRegimes, texteAlerte } from './equipes.js';
 import { CONFIG_DEPART, QUESTIONS_DEPART, erreursPersonne, totalPanier, versFiche } from './questionnaire.js';
@@ -539,6 +540,21 @@ export function creerDemo() {
       dispatchEvent(new CustomEvent('himmelsweg-notification', { detail: { modele, titre: personnaliser(titre, 'Anne'), texte: personnaliser(texte, 'Anne') } }));
       return { envoyes: cible === 'moi' ? 1 : n, demo: true };
     },
+    // E-mail groupé : en démo, rien ne part ; l'envoi apparaît dans le suivi comme s'il était parti.
+    async envoyerEmail({ cible, valeur, sujet, texte, signature, nomCible }) {
+      exigerAdmin();
+      const d = destinatairesEmail(etat.membres, etat.dossiers, cible, valeur);
+      if (!d.groupes.length) throw new Error('Personne à qui envoyer.');
+      const r = { id: `e-${Date.now().toString(36)}`, sujet, texte, signature, cible, valeur, nomCible, par: session()?.email ?? 'demo', le: new Date().toISOString(), total: d.groupes.length, personnes: d.personnes, sansAdresse: d.sansAdresse, envoyes: d.groupes.length, echecs: [], restants: [], fini: new Date().toISOString() };
+      etat.emailsGroupes = [r, ...(etat.emailsGroupes ?? [])];
+      sauver();
+      return { ...r, restants: 0, echecs: 0, demo: true };
+    },
+    async essaiEmail() {
+      exigerAdmin();
+      return { envoye: true, a: session()?.email ?? 'vous', demo: true };
+    },
+    ecouterEmailsGroupes: (cb) => ecouter(() => (session()?.estAdmin ? [...(etat.emailsGroupes ?? [])] : []), cb),
     ecouterProgrammees: (cb) => ecouter(() => (session()?.estAdmin ? [...etat.programmees] : []), cb),
     async programmerNotification(n) {
       exigerAdmin();

@@ -13,6 +13,7 @@
  *  6. il range dans le Drive les photos déposées par les pèlerins (dossier « Himmelsweg – photos du pèlerinage »).
  *  7. il recopie toutes les 15 minutes inscrits, chapitres, équipes et paiements dans un Google Sheets privé du Drive
  *     (dossier « Himmelsweg – inscriptions »).
+ *  8. il envoie les e-mails groupés écrits par les admins (onglet Messages), en respectant la limite de Gmail (le reste part tout seul plus tard).
  *
  * Réglages : Paramètres du projet → Propriétés du script (jamais dans le code ni dans un chat).
  *   HELLOASSO_CLIENT_ID, HELLOASSO_CLIENT_SECRET : clé API HelloAsso
@@ -82,6 +83,8 @@ function doPost(e) {
     if (demande.action === 'notifier') return json_(notifier_(demande));
     if (demande.action === 'site') return json_(site_(demande));
     if (demande.action === 'inviter') return json_(inviter_(demande));
+    if (demande.action === 'email') return json_(email_(demande));
+    if (demande.action === 'emailEssai') return json_(emailEssai_(demande));
     if (demande.action === 'photo') return json_(photo_(demande));
     if (demande.action === 'photoTri') return json_(photoTri_(demande));
     if (demande.action === 'photoSupprimer') return json_(photoSupprimer_(demande));
@@ -542,6 +545,11 @@ function suivre() {
     envoyerProgrammees_();
   } catch (err) {
     console.error('Notifications programmées : ' + err.message);
+  }
+  try {
+    envoyerEmailsEnAttente_();
+  } catch (err) {
+    console.error('E-mails groupés : ' + err.message);
   }
   try {
     rappelsBilan_();
@@ -1255,6 +1263,186 @@ function envoyer_(a, sujet, texte, lien, bouton) {
   GmailApp.sendEmail(a, sujet, texte, options);
 }
 
+/* ------------------------------------------------------------------ */
+/* E-mail groupé des admins (onglet Messages → Envoyer un e-mail)      */
+/* ------------------------------------------------------------------ */
+
+const ADRESSE_PAYER = ADRESSE_APP + '/inscription/payer?ref=';
+
+const echapperHtml_ = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** Ce que l'admin a écrit, nettoyé et limité. */
+function messageEmail_(d) {
+  const sujet = String(d.sujet || '').replace(/[\r\n]+/g, ' ').trim().slice(0, EMAIL_MAX_SUJET);
+  const texte = String(d.texte || '').trim().slice(0, EMAIL_MAX_TEXTE);
+  const signature = String(d.signature || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 160);
+  if (!sujet || !texte) throw refus_('Écrivez un objet et un message.');
+  if (EMAIL_CIBLES.indexOf(d.cible) === -1) throw refus_('Choisissez à qui envoyer.');
+  if ((d.cible === 'chapitre' || d.cible === 'role') && !/^[A-Za-z0-9_-]{1,64}$/.test(d.valeur || '')) throw refus_('Choisissez à qui envoyer.');
+  return { sujet, texte, signature, cible: d.cible, valeur: d.cible === 'chapitre' || d.cible === 'role' ? d.valeur : '' };
+}
+
+/** Destinataires du moment (fiches, inscriptions et clés des liens personnels lus d'un coup). */
+function destinatairesDuMoment_(cible, valeur) {
+  const membres = cible === 'non_payes' ? [] : listerCollection_('membres');
+  const dossiers = cible === 'non_payes' ? listerCollection_('dossiers') : [];
+  return destinatairesEmail(membres, dossiers, cible, valeur);
+}
+
+function clesDesLiens_() {
+  const cles = {};
+  requeteGroupe_('admin')
+    .filter((r) => /^membres\/[^/]+\/admin\/lien$/.test(r.chemin) && r.valeurs.cle)
+    .forEach((r) => (cles[r.chemin.split('/')[1]] = r.valeurs.cle));
+  return cles;
+}
+
+/** Boutons d'une adresse : l'espace de chaque personne, ou le paiement de chaque inscription. */
+function liensDuGroupe_(groupe, cible, cles) {
+  const libelles = libellesBoutons(groupe, cible);
+  if (cible === 'non_payes') return groupe.dossiers.map((x, i) => ({ libelle: libelles[i], url: ADRESSE_PAYER + x.id }));
+  return groupe.ids
+    .map((id, i) => (cles[id] ? { libelle: libelles[i], url: ADRESSE_ESPACE + '#cle=' + cles[id] } : null))
+    .filter(Boolean);
+}
+
+/** Met en forme et envoie un e-mail du groupé, depuis secretariat@. */
+function envoyerEmailGroupe_(a, sujet, blocs) {
+  const texte = blocs.map((b) => (b.type === 'bouton' ? b.texte + ' : ' + b.lien : b.texte)).join('\n\n');
+  const corps = blocs
+    .map((b) => {
+      const t = echapperHtml_(b.texte).replace(/\n/g, '<br>');
+      if (b.type === 'bouton') {
+        return `<p style="margin:18px 0"><a href="${echapperHtml_(b.lien)}" style="display:inline-block;background:#b32d24;color:#ffffff;padding:12px 22px;border-radius:24px;text-decoration:none;font-weight:bold">${t}</a></p>`;
+      }
+      if (b.type === 'signature') return `<p style="margin:24px 0 0;color:#5b4b45">${t}</p>`;
+      return `<p style="margin:0 0 14px">${t}</p>`;
+    })
+    .join('');
+  const html =
+    '<div style="font-family:Georgia,\'Times New Roman\',serif;font-size:16px;line-height:1.55;color:#2b211d;max-width:560px">' +
+    '<div style="border-top:4px solid #b32d24;padding-top:16px">' + corps + '</div>' +
+    '<p style="margin:28px 0 0;font-size:13px;color:#8a7b74">Pèlerinage Himmelsweg · pour répondre, écrivez simplement en retour de cet e-mail.</p>' +
+    '</div>';
+  const options = { name: 'Pèlerinage Himmelsweg', htmlBody: html };
+  if (GmailApp.getAliases().indexOf(EXPEDITEUR) !== -1) options.from = EXPEDITEUR;
+  GmailApp.sendEmail(a, sujet, texte, options);
+}
+
+/** E-mails que Gmail accepte encore aujourd'hui, moins la réserve pour les e-mails automatiques. */
+function quotaEmails_() {
+  return Math.max(0, MailApp.getRemainingDailyQuota() - EMAIL_RESERVE);
+}
+
+/**
+ * Envoi par un admin. d = { idToken, cible, valeur, sujet, texte, signature, nomCible }
+ * L'envoi est rangé dans emailsGroupes/{id} (suivi dans l'app) ; ce que Gmail refuse aujourd'hui
+ * part tout seul plus tard, au suivi des 15 minutes.
+ */
+function email_(d) {
+  const appelant = qui_(d.idToken);
+  if (!appelant.admin) throw refus_('Réservé aux administrateurs.');
+  const m = messageEmail_(d);
+  const cache = CacheService.getScriptCache();
+  if (cache.get('email_groupe')) throw refus_('Un e-mail groupé vient de partir. Réessayez dans une minute.');
+  cache.put('email_groupe', '1', 60);
+  const dest = destinatairesDuMoment_(m.cible, m.valeur);
+  if (!dest.groupes.length) throw refus_('Personne à qui envoyer.');
+  const id = Utilities.getUuid();
+  const envoi = Object.assign({}, m, {
+    nomCible: String(d.nomCible || '').slice(0, 80),
+    par: appelant.email,
+    le: new Date().toISOString(),
+    total: dest.groupes.length,
+    personnes: dest.personnes,
+    sansAdresse: dest.sansAdresse,
+    envoyes: 0,
+    echecs: [],
+    restants: dest.groupes.map((g) => g.email),
+  });
+  enregistrer_([ecriture_('emailsGroupes/' + id, envoi, { existe: false })]);
+  const r = poursuivreEmail_(id);
+  return { id, total: envoi.total, personnes: envoi.personnes, sansAdresse: envoi.sansAdresse, envoyes: r.envoyes, restants: r.restants, echecs: r.echecs };
+}
+
+/** Envoie ce qui reste d'un e-mail groupé, autant que Gmail le permet. Jamais deux fois la même adresse. */
+function poursuivreEmail_(id) {
+  const verrou = LockService.getScriptLock();
+  verrou.waitLock(30000);
+  try {
+    const envoi = lireDocument_('emailsGroupes/' + id);
+    if (!envoi) return { envoyes: 0, restants: 0, echecs: 0 };
+    let restants = (envoi.restants || []).slice();
+    const echecs = (envoi.echecs || []).slice();
+    let envoyes = envoi.envoyes || 0;
+    let possible = quotaEmails_();
+    if (restants.length && possible > 0) {
+      const dest = destinatairesDuMoment_(envoi.cible, envoi.valeur);
+      const parAdresse = {};
+      dest.groupes.forEach((g) => (parAdresse[g.email] = g));
+      const cles = envoi.cible === 'non_payes' ? {} : clesDesLiens_();
+      const sauver = () => modifier_('emailsGroupes/' + id, { restants, envoyes, echecs });
+      let depuis = 0;
+      while (restants.length && possible > 0) {
+        const a = restants[0];
+        const g = parAdresse[a];
+        // Plus concerné depuis (paiement reçu, inscription annulée…) : on passe.
+        if (g) {
+          try {
+            envoyerEmailGroupe_(a, envoi.sujet, blocsEmail(g.prenoms, envoi.texte, envoi.signature, liensDuGroupe_(g, envoi.cible, cles)));
+            envoyes++;
+            possible--;
+          } catch (err) {
+            if (/too many times|trop de fois|quota/i.test(err.message)) break; // Gmail : limite du jour atteinte
+            echecs.push(a);
+            console.error('E-mail groupé non envoyé à ' + a + ' : ' + err.message);
+          }
+        }
+        restants = restants.slice(1);
+        // Avancement noté régulièrement : un arrêt du script ne fait jamais renvoyer à quelqu'un.
+        if (++depuis % 10 === 0) sauver();
+      }
+      const fini = !restants.length;
+      modifier_('emailsGroupes/' + id, Object.assign({ restants, envoyes, echecs }, fini ? { fini: new Date().toISOString() } : {}));
+    }
+    return { envoyes, restants: restants.length, echecs: echecs.length };
+  } finally {
+    verrou.releaseLock();
+  }
+}
+
+/** Au suivi des 15 minutes : la suite des e-mails groupés que Gmail avait refusés (limite du jour). */
+function envoyerEmailsEnAttente_() {
+  listerCollection_('emailsGroupes')
+    .filter((e) => (e.restants || []).length)
+    .sort((a, b) => String(a.le).localeCompare(String(b.le)))
+    .forEach((e) => poursuivreEmail_(e.id));
+}
+
+/**
+ * Essai : l'admin reçoit l'e-mail dans sa propre boîte, avec son prénom et son bouton s'il est inscrit.
+ * Rien n'est rangé dans le suivi.
+ */
+function emailEssai_(d) {
+  const appelant = qui_(d.idToken);
+  if (!appelant.admin || !appelant.email) throw refus_('Réservé aux administrateurs.');
+  const m = messageEmail_(d);
+  const cache = CacheService.getScriptCache();
+  if (cache.get('email_essai_' + appelant.email)) throw refus_('Un essai vient de partir. Réessayez dans quelques secondes.');
+  cache.put('email_essai_' + appelant.email, '1', 15);
+  const groupe = destinatairesDuMoment_('tous', '').groupes.filter((g) => g.email === appelant.email)[0];
+  let liens;
+  if (m.cible === 'non_payes') {
+    liens = [{ libelle: 'Payer mon inscription', url: ADRESSE_APP + '/inscription' }];
+  } else if (groupe) {
+    liens = liensDuGroupe_(groupe, m.cible, clesDesLiens_());
+  } else {
+    liens = [{ libelle: 'Ouvrir mon espace', url: ADRESSE_ESPACE }];
+  }
+  envoyerEmailGroupe_(appelant.email, '[Essai] ' + m.sujet, blocsEmail(groupe ? groupe.prenoms : [], m.texte, m.signature, liens));
+  return { envoye: true, a: appelant.email };
+}
+
 /**
  * Invitation envoyée par un admin depuis l'app (écran « Inviter »), au nom du secrétariat.
  * d = { idToken, type: 'pelerin' | 'equipe' | 'admin', email, prenom, de (qui invite), equipe (rôles en clair), lien }
@@ -1673,3 +1861,101 @@ function versFiche(questions, groupe, reponses) {
   return { membre, prive };
 }
 // ---- NOYAU FIN ----
+
+// ---- E-MAILS DÉBUT ----
+const EMAIL_CIBLES = ['tous', 'chapitre', 'role', 'non_payes'];
+// Gmail gratuit : 100 destinataires par jour pour un script. On en garde quelques-uns pour les e-mails
+// automatiques (liens après paiement, relances, lien perdu) ; le reste part dès que Gmail le permet.
+const EMAIL_RESERVE = 15;
+const EMAIL_MAX_SUJET = 120;
+const EMAIL_MAX_TEXTE = 5000;
+
+const adresseEmail = (v) => String(v || '').trim().toLowerCase();
+const emailValide = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && v.length <= 120;
+
+/**
+ * Qui reçoit l'e-mail : une adresse = un e-mail (une famille qui partage une adresse en reçoit un seul).
+ * cible : 'tous' | 'chapitre' (valeur = id du chapitre) | 'role' (valeur = équipe, ou 'chorale')
+ *       | 'non_payes' (la personne qui a inscrit et doit encore payer).
+ * Rend { groupes: [{ email, prenoms, ids, prenomsIds, dossiers }], personnes, sansAdresse }, trié par adresse.
+ */
+function destinatairesEmail(membres, dossiers, cible, valeur) {
+  const groupes = {};
+  let personnes = 0;
+  let sansAdresse = 0;
+  const ajouter = (email, prenom, id, dossier) => {
+    personnes++;
+    const a = adresseEmail(email);
+    if (!emailValide(a)) {
+      sansAdresse++;
+      return;
+    }
+    const g = groupes[a] || (groupes[a] = { email: a, prenoms: [], ids: [], prenomsIds: [], dossiers: [] });
+    const p = String(prenom || '').trim();
+    if (p && g.prenoms.indexOf(p) === -1) g.prenoms.push(p);
+    if (id) {
+      g.ids.push(id);
+      g.prenomsIds.push(p);
+    }
+    if (dossier) g.dossiers.push(dossier);
+  };
+  if (cible === 'non_payes') {
+    (dossiers || [])
+      .filter((d) => d.statut === 'en_attente' && d.payeur)
+      .forEach((d) => ajouter(d.payeur.email, d.payeur.prenom, null, { id: d.id, noms: d.noms || [] }));
+  } else if (EMAIL_CIBLES.indexOf(cible) !== -1) {
+    (membres || [])
+      .filter((m) => m.statut !== 'en_attente' && m.statut !== 'annule')
+      .filter((m) =>
+        cible === 'tous'
+          ? true
+          : cible === 'chapitre'
+            ? !!valeur && m.chapitre === valeur
+            : (m.roles || []).indexOf(valeur) !== -1 || (valeur === 'chorale' && (m.reponses || {}).chorale === 'Oui'),
+      )
+      .forEach((m) => ajouter(m.email, m.prenom, m.id, null));
+  }
+  return {
+    groupes: Object.keys(groupes)
+      .sort()
+      .map((k) => groupes[k]),
+    personnes,
+    sansAdresse,
+  };
+}
+
+/** « Bonjour Marie, » ; « Bonjour Marie et Paul, » ; « Bonjour Marie, Paul et Jean, » ; « Bonjour, ». */
+function bonjourEmail(prenoms) {
+  const p = (prenoms || []).filter(Boolean);
+  if (!p.length) return 'Bonjour,';
+  if (p.length === 1) return 'Bonjour ' + p[0] + ',';
+  return 'Bonjour ' + p.slice(0, -1).join(', ') + ' et ' + p[p.length - 1] + ',';
+}
+
+/**
+ * Contenu de l'e-mail, en blocs : { type: 'texte', texte } ou { type: 'bouton', texte, lien }.
+ * liens = [{ libelle, url }] : un bouton par personne (espace pèlerin) ou par inscription à payer.
+ */
+function blocsEmail(prenoms, texte, signature, liens) {
+  const blocs = [{ type: 'texte', texte: bonjourEmail(prenoms) }];
+  String(texte || '')
+    .replace(/\r\n?/g, '\n')
+    .trim()
+    .split(/\n{2,}/)
+    .filter((p) => p.trim())
+    .forEach((p) => blocs.push({ type: 'texte', texte: p.trim() }));
+  (liens || []).forEach((l) => blocs.push({ type: 'bouton', texte: l.libelle, lien: l.url }));
+  blocs.push({ type: 'signature', texte: String(signature || '').trim() || 'Le secrétariat du pèlerinage Himmelsweg' });
+  return blocs;
+}
+
+/** Libellés des boutons : « Ouvrir mon espace », ou « Espace de Marie » quand une adresse sert à plusieurs. */
+function libellesBoutons(groupe, cible) {
+  if (cible === 'non_payes') {
+    if (groupe.dossiers.length <= 1) return groupe.dossiers.map(() => 'Payer mon inscription');
+    return groupe.dossiers.map((d) => 'Payer l’inscription de ' + (d.noms.join(', ') || 'mon dossier'));
+  }
+  if (groupe.ids.length <= 1) return groupe.ids.map(() => 'Ouvrir mon espace');
+  return groupe.ids.map((id, i) => 'Espace de ' + (groupe.prenomsIds[i] || 'la personne ' + (i + 1)));
+}
+// ---- E-MAILS FIN ----
