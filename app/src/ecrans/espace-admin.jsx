@@ -36,7 +36,7 @@ export function ongletAdminDe(page, sous) {
   if (page === 'pelerins' || page === 'equipe' || (page === 'admin' && sous === 'organisation')) return 'pelerins';
   if (page === 'admin' && ['messages', 'notification', 'inviter', 'recommandations'].includes(sous)) return 'admin/messages';
   if (['infos', 'prier'].includes(page)) return 'admin/messages';
-  if (page === 'admin' && sous === 'site') return 'admin/site';
+  if (page === 'admin' && (sous === 'site' || sous === 'espace')) return 'admin/site';
   if (page === 'moi' || (page === 'admin' && ['reglages', 'responsables', 'questionnaire'].includes(sous))) return 'admin/reglages';
   return 'admin';
 }

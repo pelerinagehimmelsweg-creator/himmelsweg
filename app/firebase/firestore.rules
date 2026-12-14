@@ -92,8 +92,8 @@ service cloud.firestore {
       allow write: if estAdmin();
     }
     match /config/{id} {
-      // config/inscription est publique ; config/app (numéro d'alerte…) pour les connectés.
-      allow read: if id == 'inscription' || estAdmin() || jeSuisMembre();
+      // config/inscription et config/espace (textes de l'espace pèlerin) sont publics ; config/app (numéro d'alerte…) pour les connectés.
+      allow read: if id == 'inscription' || id == 'espace' || estAdmin() || jeSuisMembre();
       allow write: if estAdmin() && id != 'responsables';
     }
 

@@ -281,6 +281,12 @@ export function creerDemo() {
     // Questionnaire d'inscription (lisible par tous, même sans connexion)
     ecouterQuestions: (cb) => ecouter(() => etat.questions, cb),
     ecouterConfig: (cb) => ecouter(() => etat.config, cb),
+    ecouterEspace: (cb) => ecouter(() => etat.espace ?? {}, cb),
+    async enregistrerEspace(c) {
+      exigerAdmin();
+      etat.espace = c;
+      sauver();
+    },
     async enregistrerQuestion(q) {
       exigerAdmin();
       etat.questions = [...etat.questions.filter((x) => x.id !== q.id), q];

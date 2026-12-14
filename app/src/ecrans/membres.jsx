@@ -215,6 +215,13 @@ export function FicheMembre({ donnees, session, id }) {
         ← Retour à la liste
       </a>
       <h1>{nomComplet(m)}</h1>
+      {admin && (
+        <p class="fiche-espace">
+          <a class="bouton secondaire petit" href={`#/admin/espace/${id}`}>
+            Voir son espace pèlerin
+          </a>
+        </p>
+      )}
       {msg && <p class="info" role="status">{msg}</p>}
 
       <section class="carte">

@@ -108,3 +108,9 @@
   .espace-page .fiche { grid-template-columns: 1fr; gap: .05rem; }
   .espace-page .fiche dd { margin-bottom: .5rem; }
 }
+
+/* Textes réglés dans l'admin de l'app (introductions, pied de page) */
+.espace-intro .texte p, .espace-pied .texte p { margin: 0 0 .8rem; }
+.espace-mots { margin-top: 1rem; }
+.espace-pied .texte p { margin-bottom: .4rem; }
+.petit .texte p { margin: 0; }

@@ -130,6 +130,15 @@ test('le questionnaire et les tarifs sont publics, mais seuls les admins les mod
   await assertSucceeds(setDoc(doc(admin(), 'config/inscription'), { ouverte: true, tarifs: [] }));
 });
 
+test('les textes de l’espace pèlerin sont publics, mais seuls les admins les modifient', async () => {
+  const anonyme = env.unauthenticatedContext().firestore();
+  await assertSucceeds(setDoc(doc(admin(), 'config/espace'), { surtitre: 'Bienvenue', sections: [{ id: 'fiche', visible: false }] }));
+  await assertSucceeds(getDoc(doc(anonyme, 'config/espace')));
+  await assertSucceeds(getDoc(doc(membre('pelA'), 'config/espace')));
+  await assertFails(setDoc(doc(anonyme, 'config/espace'), { surtitre: 'x' }));
+  await assertFails(setDoc(doc(membre('pelA'), 'config/espace'), { surtitre: 'x' }));
+});
+
 test('les dossiers d’inscription (paiements) sont réservés aux admins', async () => {
   await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'dossiers/d1')));
   await assertFails(getDoc(doc(membre('pelA'), 'dossiers/d1')));
