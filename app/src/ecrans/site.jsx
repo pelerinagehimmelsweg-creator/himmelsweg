@@ -125,7 +125,14 @@ export function AdminSite({ donnees }) {
     return () => removeEventListener('beforeunload', garde);
   }, [modifie]);
 
-  if (etat.chargement) return <p class="discret">Lecture du site…</p>;
+  if (etat.chargement)
+    return (
+      <>
+        <h1>Site internet</h1>
+        <TuileEspace />
+        <p class="discret">Lecture du site…</p>
+      </>
+    );
   if (etat.erreur)
     return (
       <>
@@ -133,6 +140,7 @@ export function AdminSite({ donnees }) {
           ← Retour
         </a>
         <h1>Site internet</h1>
+        <TuileEspace />
         <p class="info erreur">{etat.erreur}</p>
         <button type="button" class="bouton secondaire" onClick={() => setEtat({ chargement: true }) || charger()}>
           Réessayer
@@ -230,6 +238,7 @@ export function AdminSite({ donnees }) {
         ← Retour
       </a>
       <h1>Site internet</h1>
+      <TuileEspace />
       <div class="site-grille">
         <nav class="site-menu carte" aria-label="Contenus du site">
           <h2>Pages</h2>
@@ -322,6 +331,18 @@ export function AdminSite({ donnees }) {
         </div>
       </div>
     </>
+  );
+}
+
+/** Tuile vers l'éditeur de l'espace pèlerin (himmelsweg.fr/mon-espace/), dont les textes sont dans la base de l'app. */
+function TuileEspace() {
+  return (
+    <div class="tuiles tuiles-site">
+      <a class="tuile" href="#/admin/espace">
+        <strong>Espace pèlerin</strong>
+        <span>Titres, textes, sections et ordre de himmelsweg.fr/mon-espace, avec l’aperçu</span>
+      </a>
+    </div>
   );
 }
 

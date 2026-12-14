@@ -35,6 +35,7 @@ function aLaDemande(charger) {
   };
 }
 const EditeurSite = aLaDemande(() => import('./ecrans/site.jsx').then((m) => m.AdminSite));
+const EditeurEspace = aLaDemande(() => import('./ecrans/espace-editeur.jsx').then((m) => m.AdminEspace));
 const Carte = aLaDemande(() => import('./ecrans/carte.jsx').then((m) => m.Carte));
 const Inviter = aLaDemande(() => import('./ecrans/inviter.jsx').then((m) => m.Inviter));
 
@@ -124,6 +125,8 @@ export function App({ donnees }) {
         <AdminQuestionnaire donnees={donnees} />
       ) : sous === 'site' ? (
         <EditeurSite donnees={donnees} />
+      ) : sous === 'espace' ? (
+        <EditeurEspace donnees={donnees} membreId={detail} key={detail ?? ''} />
       ) : sous === 'organisation' ? (
         <AdminOrganisation donnees={donnees} chapitreId={detail} />
       ) : sous === 'bilan' ? (
@@ -181,7 +184,7 @@ export function App({ donnees }) {
           Hors ligne. Tout ce que vous avez déjà ouvert reste disponible, vos changements partiront au retour du réseau.
         </div>
       )}
-      <main class={`page${page === 'admin' && sous === 'site' ? ' large' : ''}${page === 'carte' ? ' page-carte' : ''}`} key={`${session.id}-${enAdmin}`}>
+      <main class={`page${page === 'admin' && (sous === 'site' || sous === 'espace') ? ' large' : ''}${page === 'carte' ? ' page-carte' : ''}`} key={`${session.id}-${enAdmin}`}>
         {contenu}
       </main>
       <nav class="onglets" aria-label="Navigation">

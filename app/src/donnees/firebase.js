@@ -227,6 +227,14 @@ export function creerFirebase(config, urlScript, cleVapid) {
     },
     supprimerQuestion: (id) => deleteDoc(doc(db, 'questions', id)),
     enregistrerConfig: (c) => setDoc(doc(db, 'config', 'inscription'), c),
+    // Espace pèlerin du site : titres, textes, sections et ordre (lisible par tous, même avant connexion).
+    ecouterEspace: (cb) =>
+      onSnapshot(
+        doc(db, 'config', 'espace'),
+        (d) => cb(d.data() ?? {}),
+        () => cb({}),
+      ),
+    enregistrerEspace: (c) => setDoc(doc(db, 'config', 'espace'), { ...c, maj: serverTimestamp() }),
 
     // Inscription publique : tout passe par le script Google, qui vérifie et calcule le prix.
     inscrire: (demande) => script('inscription', demande),
