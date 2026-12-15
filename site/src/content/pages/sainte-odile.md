@@ -1,5 +1,5 @@
 ---
-title: Sainte Odile
+title: Sainte Odile, patronne de l'Alsace
 description: Sainte Odile, patronne de l'Alsace, dont les reliques ont accompagné le pèlerinage Himmelsweg 2026.
 banniere: ../../assets/photos/montagne-soir.jpg
 photo: ../../assets/photos/sainte-odile.jpg
