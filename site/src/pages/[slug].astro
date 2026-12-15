@@ -10,6 +10,7 @@ import CarteChemin from '../components/CarteChemin.astro';
 import Recommander from '../components/Recommander.astro';
 import { Image as Img } from 'astro:assets';
 import { html } from '../lib/donnees';
+import logoBlason from '../assets/logo-blason.png';
 
 export async function getStaticPaths() {
   const pages = await getCollection('pages');
@@ -30,7 +31,20 @@ const ancre = (t?: string | null) => (t ? t.toLowerCase().normalize('NFD').repla
     <div class:list={['conteneur', { 'etroit': !d.photo && !formulaire && !d.widgets?.length }]}>
       {!d.banniere && <h1 class:list={[{ centre: !d.photo && !formulaire }]}>{d.title}</h1>}
 
-      {aDuTexte && (
+      {page.id === 'entreprises' && formulaire === 'entreprises' && (
+        <section class="bloc-formulaire" id="aider">
+          <div class="bloc-tete">
+            <img class="bloc-logo" src={logoBlason.src} alt="" width="56" height="56" />
+            <div>
+              <h2>Vous êtes chef d'entreprise ?</h2>
+              {aDuTexte && <div class="texte"><Content /></div>}
+            </div>
+          </div>
+          <FormulaireContact sujet="Entreprises" choixAide large />
+        </section>
+      )}
+
+      {aDuTexte && !(page.id === 'entreprises' && formulaire === 'entreprises') && (
         <div class:list={['page-corps', { 'avec-photo': d.photo, 'avec-formulaire': formulaire }]}>
           {d.photo && <Image src={d.photo} alt="" widths={[400, 700]} sizes="(max-width: 800px) 90vw, 380px" class="photo page-photo" />}
           <div class="texte">
@@ -59,7 +73,7 @@ const ancre = (t?: string | null) => (t ? t.toLowerCase().normalize('NFD').repla
         </div>
       )}
 
-      {!aDuTexte && formulaire && (
+      {!aDuTexte && formulaire && page.id !== 'entreprises' && (
         <div class="carte etroit"><FormulaireContact sujet={formulaire === 'entreprises' ? 'Entreprises' : 'Contact'} choixAide={formulaire === 'entreprises'} /></div>
       )}
 
