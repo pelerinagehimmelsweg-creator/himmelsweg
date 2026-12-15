@@ -1,25 +1,27 @@
 ---
 // Page Entreprises : un visiteur recommande le pèlerinage à un chef d'entreprise qu'il connaît.
 // Il laisse son e-mail (gardé pour les admins dans l'app) et obtient un lien personnel vers la lettre et une image à partager.
+import logo from '../assets/logo-blason.png';
 import { LIMITES } from '../lib/lettre';
 import { reglages } from '../lib/donnees';
 // Signataires de la lettre : réglés dans l'app, recopiés dans reglages.yml.
 const r = await reglages();
 const signatures = [r.presidente, r.aumonier].filter(Boolean).join('  ·  ') || 'La présidente  ·  L’aumônier';
 ---
-<section class="recommander page-corps avec-formulaire" id="recommander" data-signatures={signatures}>
-  <div class="texte">
-    <h2>Vous connaissez un chef d'entreprise ?</h2>
-    <p>Recommandez-lui le pèlerinage en deux minutes !</p>
-    <ul>
-      <li><strong>Une lettre à son nom</strong> (signée par la présidente et l'aumônier)</li>
-      <li><strong>Un lien à lui envoyer</strong> (WhatsApp, e-mail ou SMS)</li>
-      <li><strong>Une image à partager</strong> (prête à joindre à votre message)</li>
-    </ul>
+<section class="recommander" id="recommander" data-signatures={signatures}>
+  <div class="rec-tete">
+    <img class="rec-logo" src={logo.src} alt="" width="56" height="56" />
+    <div>
+      <h2>Vous connaissez un chef d'entreprise ?</h2>
+      <p>
+        Recommandez-lui le pèlerinage en deux minutes. Il recevra une lettre à son nom, signée par la présidente et l'aumônier,
+        qui lui présente le pèlerinage et les façons de l'aider.
+      </p>
+    </div>
   </div>
 
-  <div class="carte">
-    <form class="formulaire rec-form">
+  <form class="formulaire rec-form">
+    <div class="rec-champs">
       <div>
         <label for="rec-de">Votre prénom *</label>
         <input id="rec-de" name="de" required maxlength={LIMITES.de} autocomplete="given-name" />
@@ -28,20 +30,22 @@ const signatures = [r.presidente, r.aumonier].filter(Boolean).join('  ·  ') || 
         <label for="rec-a">Nom de l'entreprise *</label>
         <input id="rec-a" name="a" required maxlength={LIMITES.a} placeholder="Par exemple : Boulangerie Muller" />
       </div>
-      <div>
-        <label for="rec-email">Votre e-mail *</label>
-        <input id="rec-email" name="email" type="email" required maxlength={LIMITES.email} autocomplete="email" />
-        <p class="rec-aide">Pour vous remercier et vous dire si l'entreprise nous a rejoints. Il n'est ni publié ni transmis.</p>
-      </div>
-      <div>
-        <label for="rec-mot">Votre petit mot</label>
-        <textarea id="rec-mot" name="mot" rows="6" maxlength={LIMITES.mot} placeholder="Facultatif. Par exemple : Je pense à vous, car vous aimez notre région et ses traditions."></textarea>
-      </div>
-      <div><button class="bouton" type="submit">Préparer la lettre</button></div>
-    </form>
+    </div>
+    <div>
+      <label for="rec-email">Votre e-mail *</label>
+      <input id="rec-email" name="email" type="email" required maxlength={LIMITES.email} autocomplete="email" />
+      <p class="rec-aide">Pour vous remercier et vous dire si l'entreprise nous a rejoints. Il n'est ni publié ni transmis.</p>
+    </div>
+    <div>
+      <label for="rec-mot">Votre petit mot (facultatif)</label>
+      <textarea id="rec-mot" name="mot" rows="3" maxlength={LIMITES.mot} placeholder="Par exemple : Je pense à vous, car vous aimez notre région et ses traditions."></textarea>
+    </div>
+    <div><button class="bouton" type="submit">Préparer la lettre</button></div>
+  </form>
 
-    <div class="rec-resultat" hidden>
-      <canvas class="rec-image" width="1080" height="1350" aria-label="Image de la lettre de recommandation"></canvas>
+  <div class="rec-resultat" hidden>
+    <canvas class="rec-image" width="1080" height="1350" aria-label="Image de la lettre de recommandation"></canvas>
+    <div class="rec-envoi">
       <p class="rec-pret">Votre lettre est prête. Envoyez-la :</p>
       <button type="button" class="bouton rec-partager">Partager la lettre</button>
       <div class="rec-boutons">
@@ -55,7 +59,6 @@ const signatures = [r.presidente, r.aumonier].filter(Boolean).join('  ·  ') || 
         <a href="#" class="rec-telecharger">enregistrer l'image</a>).
       </p>
       <p class="rec-voir"><a class="rec-lien" target="_blank" rel="noopener">Voir la lettre telle qu'il la recevra ›</a></p>
-      <p class="rec-voir"><a href="#" class="rec-modifier">‹ Modifier la lettre</a></p>
       <p class="rec-statut" role="status"></p>
     </div>
   </div>
@@ -194,7 +197,6 @@ const signatures = [r.presidente, r.aumonier].filter(Boolean).join('  ·  ') || 
     }
     majLiens();
     statut.textContent = '';
-    form.hidden = true;
     resultat.hidden = false;
     await dessiner().catch(() => {});
     resultat.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -213,12 +215,6 @@ const signatures = [r.presidente, r.aumonier].filter(Boolean).join('  ·  ') || 
     } catch {
       // partage annulé
     }
-  });
-  bloc.querySelector('.rec-modifier')!.addEventListener('click', (e) => {
-    e.preventDefault();
-    resultat.hidden = true;
-    form.hidden = false;
-    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   bloc.querySelector('.rec-copier')!.addEventListener('click', async () => {
     try {
@@ -251,17 +247,28 @@ const signatures = [r.presidente, r.aumonier].filter(Boolean).join('  ·  ') || 
 </script>
 
 <style>
-  /* Même présentation que le formulaire « Entreprises » au-dessus : texte à gauche, carte à droite. */
-  .recommander { margin-top: clamp(2.5rem, 6vw, 4rem); padding-top: clamp(2.5rem, 6vw, 4rem); border-top: 1px solid var(--creme-fonce); }
+  .recommander { margin: 3rem 0 2.5rem; background: var(--blanc); border: 1px solid var(--creme-fonce); border-radius: var(--rayon); padding: 1.6rem; box-shadow: 0 8px 28px rgba(0, 0, 0, .05); }
+  .rec-tete { display: flex; gap: 1.1rem; align-items: flex-start; margin-bottom: 1.2rem; }
+  .rec-tete h2 { margin-bottom: .35rem; }
+  .rec-tete p { margin: 0; }
+  .rec-logo { flex: none; }
   .rec-aide { font-size: .9rem; color: #6b6158; margin: .3rem 0 0; }
-  .rec-form[hidden], .rec-resultat[hidden] { display: none; }
-  .rec-resultat { text-align: center; }
-  .rec-image { width: 100%; max-width: 280px; height: auto; display: block; margin: 0 auto 1.2rem; border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .2); }
+  .rec-form { display: grid; gap: .9rem; }
+  .rec-champs { display: grid; grid-template-columns: 1fr 1.4fr; gap: .9rem; }
+  .rec-resultat { display: grid; grid-template-columns: minmax(0, 300px) 1fr; gap: 1.6rem; align-items: center; margin-top: 1.6rem; }
+  .rec-resultat[hidden] { display: none; }
+  .rec-image { width: 100%; height: auto; border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .2); }
   .rec-pret { font-weight: 700; margin: 0 0 .7rem; }
-  .rec-boutons { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin: .8rem 0; }
+  .rec-boutons { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0; }
   .rec-astuce, .rec-voir { font-size: .95rem; color: #6b6158; margin: .4rem 0; }
   .rec-voir a { font-weight: 600; }
   .rec-statut { font-weight: 600; color: var(--rouge); min-height: 1.2em; }
   .bouton-contour { background: transparent; color: var(--rouge); border: 2px solid var(--rouge); }
   .bouton-contour:hover { background: var(--rouge); color: #fff; }
+  @media (max-width: 700px) {
+    .recommander { padding: 1.2rem; }
+    .rec-tete { flex-direction: column; align-items: center; text-align: center; }
+    .rec-champs, .rec-resultat { grid-template-columns: 1fr; }
+    .rec-image { max-width: 280px; margin: 0 auto; display: block; }
+  }
 </style>
