@@ -19,8 +19,9 @@ Le pèlerinage Himmelsweg a également eu la joie d'accueillir Monseigneur Delan
 
 ## 2027 : la troisième édition
 
-Rendez-vous les 7, 8 et 9 mai 2027 pour trois jours de marche, de prière et de fraternité sur les chemins d'Alsace. [Voir le programme](/programme/)
-
 **Les chapitres d’hommes** 
 
 Pour répondre à une demande réelle, Himmelsweg met en place des chapitres d’hommes. 
+
+Rendez-vous les 7, 8 et 9 mai 2027 pour trois jours de marche, de prière et de fraternité sur les chemins d'Alsace. [Voir le programme](/programme/)
+
