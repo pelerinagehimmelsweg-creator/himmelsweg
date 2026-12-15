@@ -19,6 +19,4 @@ etapes:
 ---
 ## Trois jours sur le chemin du Ciel
 
-*Parcours donné à titre indicatif d'après l'édition 2026, il sera confirmé prochainement.*
-
 La route ne pose pas de difficulté particulière. Un service logistique est présent tout au long du pèlerinage pour guider les pèlerins, fournir de l'eau…
