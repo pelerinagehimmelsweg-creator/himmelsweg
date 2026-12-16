@@ -16,6 +16,8 @@ import {
   boutonsCommuns,
   boutonsPossibles,
   destinatairesEmail,
+  htmlEmail,
+  texteEmail,
   libellesBoutons,
   prenomsEmail,
 } from '../donnees/emails.js';
@@ -78,6 +80,35 @@ export function EnvoiEmail({ donnees, session }) {
   const avecBonjour = f.cible !== 'adresses' && f.bonjour;
   const blocs = blocsEmail(!avecBonjour ? null : exemple ? prenomsEmail(exemple, f.cible) : ['Anne'], f.texte || 'Votre message s’affichera ici.', signature, liensExemple);
   const message = { cible: f.cible, valeur, boutons, bonjour: avecBonjour, sujet: f.sujet.trim(), texte: f.texte.trim(), signature, nomCible };
+
+  // « Copier pour Gmail » : le même e-mail, à coller dans Gmail et à envoyer soi-même (adresses en Cci).
+  // Un seul e-mail pour tous : « Bonjour, » sans prénom, et seulement les boutons communs (pas l'espace de chacun).
+  const [copie, setCopie] = useState('');
+  const blocsGmail = blocsEmail(avecBonjour ? [] : null, f.texte, signature, boutonsCommuns(boutons, configApp));
+  const copier = async (quoi) => {
+    setCopie('');
+    try {
+      if (quoi === 'email') {
+        if (!f.texte.trim()) return setCopie('Écrivez d’abord le message.');
+        const html = htmlEmail(blocsGmail);
+        const texte = texteEmail(blocsGmail);
+        if (window.ClipboardItem) {
+          await navigator.clipboard.write([
+            new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([texte], { type: 'text/plain' }) }),
+          ]);
+        } else await navigator.clipboard.writeText(texte);
+        setCopie('E-mail copié : collez-le dans le corps du message Gmail (Ctrl+V).');
+      } else if (quoi === 'objet') {
+        await navigator.clipboard.writeText(f.sujet.trim());
+        setCopie('Objet copié.');
+      } else {
+        await navigator.clipboard.writeText(dest.groupes.map((g) => g.email).join(', '));
+        setCopie(`${pluriel(dest.groupes.length, 'adresse copiée', 'adresses copiées')} : collez-les dans le champ Cci de Gmail.`);
+      }
+    } catch {
+      setCopie('La copie n’a pas marché sur cet appareil. Essayez depuis un ordinateur.');
+    }
+  };
 
   const verifier = () => {
     if (f.cible === 'adresses' && !liste.adresses.length) return 'Collez au moins une adresse e-mail.';
@@ -293,6 +324,27 @@ export function EnvoiEmail({ donnees, session }) {
           {occupe === 'envoi' ? 'Envoi…' : dest.groupes.length ? `Envoyer à ${pluriel(dest.groupes.length, 'adresse', 'adresses')}` : 'Envoyer'}
         </button>
       </div>
+
+      <section class="carte copier-gmail">
+        <h2>Ou l’envoyer vous-même depuis Gmail</h2>
+        <p class="discret">
+          Sans limite d’envoi de l’app : copiez l’e-mail, collez-le dans Gmail, mettez les adresses en Cci. Un seul e-mail pour tous
+          {avecBonjour ? ' : « Bonjour, » sans prénom' : ''}
+          {boutons.includes('perso') ? (avecBonjour ? ', et' : ' :') + ' sans le bouton personnel de chacun' : ''}.
+        </p>
+        <div class="actions">
+          <button type="button" class="bouton petit secondaire" onClick={() => copier('objet')} disabled={!f.sujet.trim()}>
+            1. Copier l’objet
+          </button>
+          <button type="button" class="bouton petit secondaire" onClick={() => copier('adresses')} disabled={!dest.groupes.length}>
+            2. Copier les {pluriel(dest.groupes.length, 'adresse', 'adresses')}
+          </button>
+          <button type="button" class="bouton petit" onClick={() => copier('email')}>
+            3. Copier l’e-mail
+          </button>
+        </div>
+        {copie && <p class="info">{copie}</p>}
+      </section>
 
       {envois.length > 0 && (
         <section class="carte programmees suivi-email">

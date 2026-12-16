@@ -1411,23 +1411,8 @@ function liensDuGroupe_(groupe, cible, cles) {
 
 /** Met en forme et envoie un e-mail du groupé, depuis secretariat@. */
 function envoyerEmailGroupe_(a, sujet, blocs) {
-  const texte = blocs.map((b) => (b.type === 'bouton' ? b.texte + ' : ' + b.lien : b.texte)).join('\n\n');
-  const corps = blocs
-    .map((b) => {
-      const t = echapperHtml_(b.texte).replace(/\n/g, '<br>');
-      if (b.type === 'bouton') {
-        return `<p style="margin:18px 0"><a href="${echapperHtml_(b.lien)}" style="display:inline-block;background:#b32d24;color:#ffffff;padding:12px 22px;border-radius:24px;text-decoration:none;font-weight:bold">${t}</a></p>`;
-      }
-      if (b.type === 'signature') return `<p style="margin:24px 0 0;color:#5b4b45">${t}</p>`;
-      return `<p style="margin:0 0 14px">${t}</p>`;
-    })
-    .join('');
-  const html =
-    '<div style="font-family:Georgia,\'Times New Roman\',serif;font-size:16px;line-height:1.55;color:#2b211d;max-width:560px">' +
-    '<div style="border-top:4px solid #b32d24;padding-top:16px">' + corps + '</div>' +
-    '<p style="margin:28px 0 0;font-size:13px;color:#8a7b74">Pèlerinage Himmelsweg · pour répondre, écrivez simplement en retour de cet e-mail.</p>' +
-    '</div>';
-  const options = { name: 'Pèlerinage Himmelsweg', htmlBody: html };
+  const texte = texteEmail(blocs);
+  const options = { name: 'Pèlerinage Himmelsweg', htmlBody: htmlEmail(blocs) };
   if (GmailApp.getAliases().indexOf(EXPEDITEUR) !== -1) options.from = EXPEDITEUR;
   GmailApp.sendEmail(a, sujet, texte, options);
 }
@@ -2169,6 +2154,31 @@ function libellesBoutons(groupe, cible) {
   if (groupe.ids.length <= 1) return groupe.ids.map(() => 'Ouvrir mon espace');
   return groupe.ids.map((id, i) => 'Espace de ' + (groupe.prenomsIds[i] || 'la personne ' + (i + 1)));
 }
+const echapperEmail = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** L'e-mail en HTML (le même pour l'envoi par le script et pour « Copier pour Gmail »). */
+function htmlEmail(blocs) {
+  const corps = blocs
+    .map((b) => {
+      const t = echapperEmail(b.texte).replace(/\n/g, '<br>');
+      if (b.type === 'bouton') {
+        return `<p style="margin:18px 0"><a href="${echapperEmail(b.lien)}" style="display:inline-block;background:#b32d24;color:#ffffff;padding:12px 22px;border-radius:24px;text-decoration:none;font-weight:bold">${t}</a></p>`;
+      }
+      if (b.type === 'signature') return `<p style="margin:24px 0 0;color:#5b4b45">${t}</p>`;
+      return `<p style="margin:0 0 14px">${t}</p>`;
+    })
+    .join('');
+  return (
+    '<div style="font-family:Georgia,\'Times New Roman\',serif;font-size:16px;line-height:1.55;color:#2b211d;max-width:560px">' +
+    '<div style="border-top:4px solid #b32d24;padding-top:16px">' + corps + '</div>' +
+    '<p style="margin:28px 0 0;font-size:13px;color:#8a7b74">Pèlerinage Himmelsweg · pour répondre, écrivez simplement en retour de cet e-mail.</p>' +
+    '</div>'
+  );
+}
+
+/** L'e-mail en texte simple (boutons : « Libellé : adresse »). */
+const texteEmail = (blocs) => blocs.map((b) => (b.type === 'bouton' ? b.texte + ' : ' + b.lien : b.texte)).join('\n\n');
+
 /**
  * Prénoms à saluer, ou null : pas de « Bonjour Marie, » ajouté (case décochée par l'admin, ou liste d'adresses :
  * on n'y connaît pas les prénoms). bonjour absent (ancien envoi) = bonjour ajouté.
