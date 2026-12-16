@@ -10,6 +10,24 @@ const EMAIL_CIBLES = ['tous', 'chapitre', 'role', 'non_payes', 'adresses'];
 const EMAIL_RESERVE = 15;
 const EMAIL_MAX_SUJET = 120;
 const EMAIL_MAX_TEXTE = 5000;
+// Boutons à cocher à chaque envoi, ajoutés après le texte, dans cet ordre.
+// « perso » = le bouton propre à chacun : son espace pèlerin, ou le paiement de son inscription.
+const EMAIL_BOUTONS = [
+  ['perso', ''],
+  ['inscrire', 'Je m’inscris'],
+  ['inviter', 'Inviter des amis'],
+  ['don', 'Faire un don'],
+  ['boutique', 'La boutique'],
+  ['site', 'Découvrir le site'],
+];
+// Adresses des boutons ; don et boutique suivent le réglage « Boutique et don » de l'app (config/app).
+const EMAIL_LIENS = {
+  inscrire: 'https://app.himmelsweg.fr/inscription',
+  inviter: 'https://app.himmelsweg.fr/inviter',
+  don: 'https://www.helloasso.com/associations/association-pour-le-culte-catholique-traditionnel-en-alsace/formulaires/5',
+  boutique: 'https://www.helloasso.com/associations/association-pour-le-culte-catholique-traditionnel-en-alsace/boutiques/boutique-himmelsweg',
+  site: 'https://himmelsweg.fr/',
+};
 // Liste d'adresses collée par l'admin (ex. : pèlerins des années passées, pas encore inscrits).
 const EMAIL_MAX_ADRESSES = 400;
 
@@ -131,9 +149,30 @@ function blocsEmail(prenoms, texte, signature, liens) {
   return blocs;
 }
 
+/** Boutons cochés au départ : le bouton de chacun, ou « Je m'inscris » pour une liste d'adresses. */
+const boutonsParDefaut = (cible) => (cible === 'adresses' ? ['inscrire'] : ['perso']);
+
+/** Boutons possibles pour cette cible (pas de bouton personnel pour une liste d'adresses : ils ne sont pas inscrits). */
+const boutonsPossibles = (cible) => EMAIL_BOUTONS.filter(([id]) => !(id === 'perso' && cible === 'adresses')).map(([id]) => id);
+
+/** Boutons cochés, nettoyés et dans l'ordre ; un ancien envoi sans choix garde les boutons par défaut. */
+function boutonsChoisis(cible, boutons) {
+  if (!Array.isArray(boutons)) return boutonsParDefaut(cible);
+  return boutonsPossibles(cible).filter((id) => boutons.indexOf(id) !== -1);
+}
+
+/** Boutons communs à tous ({ libelle, url }), à mettre après les boutons personnels. config = config/app. */
+function boutonsCommuns(boutons, config) {
+  const c = config || {};
+  return EMAIL_BOUTONS.filter(([id]) => id !== 'perso' && boutons.indexOf(id) !== -1).map(([id, libelle]) => ({
+    libelle,
+    url: (id === 'don' || id === 'boutique') && /^https:\/\//.test(c[id] || '') ? c[id] : EMAIL_LIENS[id],
+  }));
+}
+
 /** Libellés des boutons : « Ouvrir mon espace », ou « Espace de Marie » quand une adresse sert à plusieurs. */
 function libellesBoutons(groupe, cible) {
-  if (cible === 'adresses') return ['Je m’inscris'];
+  if (cible === 'adresses') return [];
   if (cible === 'non_payes') {
     if (groupe.dossiers.length <= 1) return groupe.dossiers.map(() => 'Payer mon inscription');
     return groupe.dossiers.map((d) => 'Payer l’inscription de ' + (d.noms.join(', ') || 'mon dossier'));
@@ -145,4 +184,4 @@ function libellesBoutons(groupe, cible) {
 const prenomsEmail = (groupe, cible) => (cible === 'adresses' ? null : groupe ? groupe.prenoms : []);
 // ---- E-MAILS FIN ----
 
-export { EMAIL_CIBLES, EMAIL_MAX_ADRESSES, EMAIL_MAX_SUJET, EMAIL_MAX_TEXTE, EMAIL_RESERVE, analyserAdresses, blocsEmail, bonjourEmail, destinatairesEmail, libellesBoutons, prenomsEmail };
+export { EMAIL_BOUTONS, EMAIL_CIBLES, EMAIL_MAX_ADRESSES, EMAIL_MAX_SUJET, EMAIL_MAX_TEXTE, EMAIL_RESERVE, analyserAdresses, blocsEmail, bonjourEmail, boutonsChoisis, boutonsCommuns, boutonsParDefaut, boutonsPossibles, destinatairesEmail, libellesBoutons, prenomsEmail };

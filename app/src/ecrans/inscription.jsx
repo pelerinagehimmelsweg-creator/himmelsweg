@@ -29,14 +29,8 @@ function lireBrouillon() {
   return { personnes: [personneVide()], payeur: { prenom: '', nom: '', email: '', tel: '' }, don: 0, reglement: false };
 }
 
-export function Inscription({ donnees }) {
-  const chemin = location.pathname.replace(/\/+$/, '');
-  const ref = new URLSearchParams(location.search).get('ref');
-  let contenu;
-  if (chemin.endsWith('/merci') && ref) contenu = <Merci donnees={donnees} ref_={ref} />;
-  else if (chemin.endsWith('/payer') && ref) contenu = <Payer donnees={donnees} ref_={ref} />;
-  else if (chemin.endsWith('/demo-paiement') && ref && donnees.simulerPaiement) contenu = <PaiementDemo donnees={donnees} ref_={ref} />;
-  else contenu = <Formulaire donnees={donnees} />;
+/** En-tête des pages publiques (inscription, invitation), sans connexion. */
+export function CoquePublique({ donnees, children }) {
   return (
     <div class="coque publique">
       <header class="entete">
@@ -49,9 +43,20 @@ export function Inscription({ donnees }) {
         </a>
         {donnees.mode === 'demo' && <span class="badge-demo">Démo</span>}
       </header>
-      <main class="page">{contenu}</main>
+      <main class="page">{children}</main>
     </div>
   );
+}
+
+export function Inscription({ donnees }) {
+  const chemin = location.pathname.replace(/\/+$/, '');
+  const ref = new URLSearchParams(location.search).get('ref');
+  let contenu;
+  if (chemin.endsWith('/merci') && ref) contenu = <Merci donnees={donnees} ref_={ref} />;
+  else if (chemin.endsWith('/payer') && ref) contenu = <Payer donnees={donnees} ref_={ref} />;
+  else if (chemin.endsWith('/demo-paiement') && ref && donnees.simulerPaiement) contenu = <PaiementDemo donnees={donnees} ref_={ref} />;
+  else contenu = <Formulaire donnees={donnees} />;
+  return <CoquePublique donnees={donnees}>{contenu}</CoquePublique>;
 }
 
 // Arrivée par l'invitation d'un ami : ?invite=<pèlerin>&de=<prénom>, gardé si la page est rechargée.

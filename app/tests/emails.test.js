@@ -1,7 +1,7 @@
 // E-mail groupé des admins : destinataires et contenu (mêmes règles que le script Google). Lancer : node --test tests/emails.test.js
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { analyserAdresses, blocsEmail, bonjourEmail, destinatairesEmail, libellesBoutons, prenomsEmail } from '../src/donnees/emails.js';
+import { analyserAdresses, blocsEmail, bonjourEmail, boutonsChoisis, boutonsCommuns, destinatairesEmail, libellesBoutons, prenomsEmail } from '../src/donnees/emails.js';
 
 const MEMBRES = [
   { id: 'marie', prenom: 'Marie', email: 'Famille@Exemple.fr', chapitre: 'A', roles: ['pelerin'], statut: 'inscrit' },
@@ -64,8 +64,21 @@ test('liste d’adresses : ceux qui sont déjà inscrits ne reçoivent rien, un 
   const d = destinatairesEmail(MEMBRES, DOSSIERS, 'adresses', ['jean@exemple.fr', 'famille@exemple.fr', 'odile@exemple.fr', 'luc@exemple.fr', 'nouvelle@exemple.fr']);
   assert.deepEqual(d.groupes.map((g) => g.email), ['luc@exemple.fr', 'nouvelle@exemple.fr']);
   assert.equal(d.dejaInscrits, 3);
-  assert.deepEqual(libellesBoutons(d.groupes[0], 'adresses'), ['Je m’inscris']);
+  assert.deepEqual(libellesBoutons(d.groupes[0], 'adresses'), []);
   assert.equal(prenomsEmail(d.groupes[0], 'adresses'), null);
   const blocs = blocsEmail(null, 'Chères pèlerines,\n\nÀ bientôt.', 'Sarah', [{ libelle: 'Je m’inscris', url: 'u' }]);
   assert.deepEqual(blocs.map((b) => b.texte), ['Chères pèlerines,', 'À bientôt.', 'Je m’inscris', 'Sarah']);
+});
+
+test('boutons cochés : par défaut, nettoyés, dans l’ordre, liens don/boutique du réglage', () => {
+  assert.deepEqual(boutonsChoisis('tous', undefined), ['perso']);
+  assert.deepEqual(boutonsChoisis('adresses', undefined), ['inscrire']);
+  assert.deepEqual(boutonsChoisis('adresses', ['perso', 'don', 'inviter', 'pirate', 'inscrire']), ['inscrire', 'inviter', 'don']);
+  assert.deepEqual(boutonsChoisis('tous', []), []);
+  const b = boutonsCommuns(['perso', 'inviter', 'don'], { don: 'https://exemple.fr/don', boutique: 'javascript:alert(1)' });
+  assert.deepEqual(b, [
+    { libelle: 'Inviter des amis', url: 'https://app.himmelsweg.fr/inviter' },
+    { libelle: 'Faire un don', url: 'https://exemple.fr/don' },
+  ]);
+  assert.equal(boutonsCommuns(['boutique'], { boutique: 'javascript:alert(1)' })[0].url.startsWith('https://www.helloasso.com/'), true);
 });

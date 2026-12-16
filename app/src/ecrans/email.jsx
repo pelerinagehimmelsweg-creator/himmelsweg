@@ -5,7 +5,20 @@ import { useState } from 'preact/hooks';
 import { useAbonnement } from '../composants/base.jsx';
 import { useResponsables } from './contenus.jsx';
 import { SIGNATURES, texteSignature, titreDe } from '../donnees/responsables.js';
-import { EMAIL_MAX_ADRESSES, EMAIL_MAX_SUJET, EMAIL_MAX_TEXTE, analyserAdresses, blocsEmail, destinatairesEmail, libellesBoutons, prenomsEmail } from '../donnees/emails.js';
+import {
+  EMAIL_BOUTONS,
+  EMAIL_MAX_ADRESSES,
+  EMAIL_MAX_SUJET,
+  EMAIL_MAX_TEXTE,
+  analyserAdresses,
+  blocsEmail,
+  boutonsChoisis,
+  boutonsCommuns,
+  boutonsPossibles,
+  destinatairesEmail,
+  libellesBoutons,
+  prenomsEmail,
+} from '../donnees/emails.js';
 import { quandNotification } from '../donnees/notifications.js';
 
 const EQUIPES = [
@@ -24,8 +37,9 @@ export function EnvoiEmail({ donnees, session }) {
   const dossiers = useAbonnement((cb) => donnees.ecouterDossiers(cb), [donnees], []);
   const chapitres = useAbonnement((cb) => donnees.ecouterChapitres(cb), [donnees], []);
   const envois = useAbonnement((cb) => donnees.ecouterEmailsGroupes(cb), [donnees], []);
+  const configApp = useAbonnement((cb) => donnees.ecouterConfigApp(cb), [donnees], {});
   const resp = useResponsables(donnees);
-  const [f, setF] = useState({ cible: 'tous', valeur: '', liste: '', sujet: '', texte: '', signature: null });
+  const [f, setF] = useState({ cible: 'tous', valeur: '', liste: '', boutons: null, sujet: '', texte: '', signature: null });
   const [etat, setEtat] = useState('');
   const [erreur, setErreur] = useState('');
   const [occupe, setOccupe] = useState('');
@@ -51,11 +65,18 @@ export function EnvoiEmail({ donnees, session }) {
 
   // Aperçu : la première adresse qui partage une boîte (s'il y en a), sinon la première de la liste.
   const exemple = dest.groupes.find((g) => g.ids.length > 1 || g.dossiers.length > 1) ?? dest.groupes[0];
-  const liensExemple = exemple
-    ? libellesBoutons(exemple, f.cible).map((libelle) => ({ libelle, url: '#' }))
-    : [{ libelle: f.cible === 'non_payes' ? 'Payer mon inscription' : f.cible === 'adresses' ? libellesBoutons(null, 'adresses')[0] : 'Ouvrir mon espace', url: '#' }];
+  // Boutons cochés (au départ : le bouton de chacun, ou « Je m'inscris » pour une liste d'adresses).
+  const boutons = boutonsChoisis(f.cible, f.boutons);
+  const libellePerso = f.cible === 'non_payes' ? 'Payer mon inscription (le sien)' : 'Ouvrir mon espace (le sien)';
+  const cocher = (id, oui) => setF({ ...f, boutons: oui ? [...boutons, id] : boutons.filter((b) => b !== id) });
+  const liensPerso = !boutons.includes('perso')
+    ? []
+    : exemple
+      ? libellesBoutons(exemple, f.cible).map((libelle) => ({ libelle, url: '#' }))
+      : [{ libelle: f.cible === 'non_payes' ? 'Payer mon inscription' : 'Ouvrir mon espace', url: '#' }];
+  const liensExemple = [...liensPerso, ...boutonsCommuns(boutons, configApp)];
   const blocs = blocsEmail(exemple ? prenomsEmail(exemple, f.cible) : f.cible === 'adresses' ? null : ['Anne'], f.texte || 'Votre message s’affichera ici.', signature, liensExemple);
-  const message = { cible: f.cible, valeur, sujet: f.sujet.trim(), texte: f.texte.trim(), signature, nomCible };
+  const message = { cible: f.cible, valeur, boutons, sujet: f.sujet.trim(), texte: f.texte.trim(), signature, nomCible };
 
   const verifier = () => {
     if (f.cible === 'adresses' && !liste.adresses.length) return 'Collez au moins une adresse e-mail.';
@@ -112,7 +133,7 @@ export function EnvoiEmail({ donnees, session }) {
       <h1>Envoyer un e-mail</h1>
       <p class="discret">
         {f.cible === 'adresses'
-          ? 'Il part de secretariat@himmelsweg.fr. Chaque adresse reçoit un seul e-mail, avec un bouton pour s’inscrire.'
+          ? 'Il part de secretariat@himmelsweg.fr. Chaque adresse reçoit un seul e-mail.'
           : 'Il part de secretariat@himmelsweg.fr. Chaque adresse reçoit un seul e-mail, avec le prénom et un bouton vers l’espace de chacun.'}
       </p>
       {etat && <p class="info">{etat}</p>}
@@ -121,7 +142,7 @@ export function EnvoiEmail({ donnees, session }) {
       <div class="deux">
         <label>
           À qui ?
-          <select value={f.cible} onChange={(e) => setF({ ...f, cible: e.currentTarget.value, valeur: '' })}>
+          <select value={f.cible} onChange={(e) => setF({ ...f, cible: e.currentTarget.value, valeur: '', boutons: null })}>
             <option value="tous">Tous les inscrits</option>
             <option value="chapitre">Un chapitre</option>
             <option value="role">Une équipe</option>
@@ -156,7 +177,7 @@ export function EnvoiEmail({ donnees, session }) {
             />
           </label>
           <small class="aide">
-            Les noms, numéros et doublons sont enlevés tout seuls. Ceux qui sont déjà inscrits ne reçoivent rien. Le bouton « Je m’inscris » mène au formulaire d’inscription.
+            Les noms, numéros et doublons sont enlevés tout seuls. Ceux qui sont déjà inscrits ne reçoivent rien. Cochez plus bas les boutons à ajouter.
           </small>
           {liste.refusees.length > 0 && (
             <p class="aide">
@@ -205,9 +226,18 @@ export function EnvoiEmail({ donnees, session }) {
       </label>
       <small class="aide">
         {f.cible === 'adresses'
-          ? 'Laissez une ligne vide entre deux paragraphes. Écrivez vous-même la formule du début : on ne connaît pas les prénoms. Le bouton « Je m’inscris » est ajouté tout seul.'
-          : 'Laissez une ligne vide entre deux paragraphes. Le bonjour avec le prénom et le bouton vers l’espace sont ajoutés tout seuls.'}
+          ? 'Laissez une ligne vide entre deux paragraphes. Écrivez vous-même la formule du début : on ne connaît pas les prénoms.'
+          : 'Laissez une ligne vide entre deux paragraphes. Le bonjour avec le prénom est ajouté tout seul.'}
       </small>
+      <fieldset class="boutons-email">
+        <legend>Boutons à la fin de l’e-mail</legend>
+        {boutonsPossibles(f.cible).map((id) => (
+          <label key={id} class="case">
+            <input type="checkbox" checked={boutons.includes(id)} onChange={(e) => cocher(id, e.currentTarget.checked)} />
+            {id === 'perso' ? libellePerso : EMAIL_BOUTONS.find(([b]) => b === id)[1]}
+          </label>
+        ))}
+      </fieldset>
       <label>
         Signé par
         <select value={signatureId} onChange={(e) => setF({ ...f, signature: e.currentTarget.value })}>
