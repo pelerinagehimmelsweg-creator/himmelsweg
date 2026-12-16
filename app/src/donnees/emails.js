@@ -5,9 +5,9 @@
 
 // ---- E-MAILS DÉBUT ----
 const EMAIL_CIBLES = ['tous', 'chapitre', 'role', 'non_payes', 'adresses'];
-// Gmail gratuit : 100 destinataires par jour pour un script. On en garde quelques-uns pour les e-mails
-// automatiques (liens après paiement, relances, lien perdu) ; le reste part dès que Gmail le permet.
-const EMAIL_RESERVE = 15;
+// Gmail gratuit : 100 destinataires par jour pour un script. Pas de réserve (choix de florent, 16/12/2026) :
+// l'e-mail groupé part tout de suite ; les e-mails automatiques du jour peuvent alors attendre le lendemain.
+const EMAIL_RESERVE = 0;
 const EMAIL_MAX_SUJET = 120;
 const EMAIL_MAX_TEXTE = 5000;
 // Boutons à cocher à chaque envoi, ajoutés après le texte, dans cet ordre.
