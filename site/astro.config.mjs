@@ -17,7 +17,7 @@ export default defineConfig({
   integrations: [preact()],
   vite: {
     // Les fichiers de app/src importent preact, firebase et yaml : on prend ceux du site, en un seul exemplaire.
-    resolve: { dedupe: ['preact', 'firebase', 'yaml'] },
+    resolve: { dedupe: ['preact', 'firebase', 'yaml', 'qrcode-generator'] },
     server: { fs: { allow: ['..'] } },
     define: {
       __ESPACE__: JSON.stringify({
