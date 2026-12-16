@@ -22,8 +22,8 @@ const EMAIL_BOUTONS = [
 ];
 // Adresses des boutons ; don et boutique suivent le réglage « Boutique et don » de l'app (config/app).
 const EMAIL_LIENS = {
-  inscrire: 'https://app.himmelsweg.fr/inscription',
-  inviter: 'https://app.himmelsweg.fr/inviter',
+  inscrire: 'https://himmelsweg.fr/inscription/',
+  inviter: 'https://himmelsweg.fr/inviter/',
   don: 'https://www.helloasso.com/associations/association-pour-le-culte-catholique-traditionnel-en-alsace/formulaires/5',
   boutique: 'https://www.helloasso.com/associations/association-pour-le-culte-catholique-traditionnel-en-alsace/boutiques/boutique-himmelsweg',
   site: 'https://himmelsweg.fr/',
@@ -180,8 +180,11 @@ function libellesBoutons(groupe, cible) {
   if (groupe.ids.length <= 1) return groupe.ids.map(() => 'Ouvrir mon espace');
   return groupe.ids.map((id, i) => 'Espace de ' + (groupe.prenomsIds[i] || 'la personne ' + (i + 1)));
 }
-/** Prénoms à saluer : aucun bonjour automatique pour une liste d'adresses (on n'y connaît pas les prénoms). */
-const prenomsEmail = (groupe, cible) => (cible === 'adresses' ? null : groupe ? groupe.prenoms : []);
+/**
+ * Prénoms à saluer, ou null : pas de « Bonjour Marie, » ajouté (case décochée par l'admin, ou liste d'adresses :
+ * on n'y connaît pas les prénoms). bonjour absent (ancien envoi) = bonjour ajouté.
+ */
+const prenomsEmail = (groupe, cible, bonjour) => (cible === 'adresses' || bonjour === false ? null : groupe ? groupe.prenoms : []);
 // ---- E-MAILS FIN ----
 
 export { EMAIL_BOUTONS, EMAIL_CIBLES, EMAIL_MAX_ADRESSES, EMAIL_MAX_SUJET, EMAIL_MAX_TEXTE, EMAIL_RESERVE, analyserAdresses, blocsEmail, bonjourEmail, boutonsChoisis, boutonsCommuns, boutonsParDefaut, boutonsPossibles, destinatairesEmail, libellesBoutons, prenomsEmail };

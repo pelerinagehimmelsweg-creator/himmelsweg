@@ -17,7 +17,9 @@ import { CHEMIN, ETAPES, projection } from "../composants/accueil-invite.jsx";
 
 // Photos au choix pour l'invitation (Photos © Lucie Claisse) : silhouettes de dos pour les pèlerines,
 // paysages et bannière pour les pèlerins.
-export const PHOTOS_INVITATION = { F: [f1, f2, f3, f4], H: [h1, h2, h3] };
+// Dans le site (Astro), une image importée est un objet { src, … } : on garde seulement son adresse.
+const adresseImage = (i) => (typeof i === "string" ? i : i.src);
+export const PHOTOS_INVITATION = { F: [f1, f2, f3, f4].map(adresseImage), H: [h1, h2, h3].map(adresseImage) };
 
 const L = 1080;
 const H = 1920;
@@ -35,14 +37,8 @@ export function lienInvitation(session, mode) {
   return `${base}?${p.toString().replace("demo=&", "demo&")}`;
 }
 
-/** Lien d'inscription de la page publique (sans compte) : garde seulement le prénom de qui invite. */
-export function lienInvitationPublique(prenom, mode) {
-  const p = new URLSearchParams();
-  if (prenom) p.set("de", prenom);
-  const base = mode === "demo" ? `${location.origin}/inscription?demo` : "https://app.himmelsweg.fr/inscription";
-  const q = p.toString();
-  return q ? `${base}${base.includes("?") ? "&" : "?"}${q}` : base;
-}
+/** Lien de la page publique (himmelsweg.fr/inviter/, sans compte) : la page Inscription du site. */
+export const LIEN_INSCRIPTION_SITE = "https://himmelsweg.fr/inscription/";
 
 export const messageInvitation = (prenom, lien) =>
   `${prenom ? `${prenom} vous invite` : "Je vous invite"} sur le chemin du Ciel 🙏\n` +
@@ -93,7 +89,7 @@ export async function preparer({ groupe, photo: n = 0 }) {
   ]);
   const [photo, blason] = await Promise.all([
     charger((PHOTOS_INVITATION[groupe] ?? PHOTOS_INVITATION.F)[n] ?? PHOTOS_INVITATION.F[0]),
-    charger(logo),
+    charger(adresseImage(logo)),
   ]);
   return { photo, blason };
 }
@@ -464,7 +460,7 @@ export function Inviter({ donnees, session: s, publique = false }) {
   const mot = config ? motInvitation(config, groupe) : null;
   const [pret, setPret] = useState(false);
   const [msg, setMsg] = useState("");
-  const lien = publique ? lienInvitationPublique(prenomDessine, donnees.mode) : lienInvitation(session, donnees.mode);
+  const lien = publique ? LIEN_INSCRIPTION_SITE : lienInvitation(session, donnees.mode);
   const message = messageInvitation(publique ? prenomDessine : session.prenom, lien);
   const amis = Number(session.amisInscrits) || 0;
 
@@ -589,7 +585,7 @@ export function Inviter({ donnees, session: s, publique = false }) {
         {admin
           ? "Aperçu de l’image que les pèlerins partagent, avec leur prénom et leur propre QR code."
           : publique
-            ? "Écrivez votre prénom : il s’affiche sur l’invitation. Le QR code et le lien mènent à l’inscription."
+            ? "Écrivez votre prénom : il s’affiche sur l’invitation. Le QR code et le lien mènent à la page Inscription du site."
             : "Voici votre invitation personnelle. Le QR code et le lien mènent à l’inscription."}
       </p>
       {publique && (

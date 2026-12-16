@@ -1,0 +1,16 @@
+---
+// Inviter des amis : page hors menu et non référencée, ouverte depuis les e-mails du secrétariat.
+// Elle reprend l'invitation de l'app (app/src/ecrans/inviter.jsx) : prénom, Pèlerine / Pèlerin, image, vidéo, partages.
+import Base from '../layouts/Base.astro';
+import InviterAmis from '../components/InviterAmis.jsx';
+import '../styles/espace.css';
+---
+<Base titre="Inviter des amis" description="Invitez vos amis au pèlerinage Himmelsweg, les 7, 8 et 9 mai 2027.">
+  <meta slot="tete" name="robots" content="noindex" />
+  <section class="section espace-page inviter-page">
+    <div class="conteneur etroit">
+      <InviterAmis client:only="preact" />
+      <noscript><p class="centre">Cette page a besoin de JavaScript pour préparer votre invitation.</p></noscript>
+    </div>
+  </section>
+</Base>

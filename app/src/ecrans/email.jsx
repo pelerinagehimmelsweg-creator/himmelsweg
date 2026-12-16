@@ -39,7 +39,7 @@ export function EnvoiEmail({ donnees, session }) {
   const envois = useAbonnement((cb) => donnees.ecouterEmailsGroupes(cb), [donnees], []);
   const configApp = useAbonnement((cb) => donnees.ecouterConfigApp(cb), [donnees], {});
   const resp = useResponsables(donnees);
-  const [f, setF] = useState({ cible: 'tous', valeur: '', liste: '', boutons: null, sujet: '', texte: '', signature: null });
+  const [f, setF] = useState({ cible: 'tous', valeur: '', liste: '', boutons: null, bonjour: true, sujet: '', texte: '', signature: null });
   const [etat, setEtat] = useState('');
   const [erreur, setErreur] = useState('');
   const [occupe, setOccupe] = useState('');
@@ -75,8 +75,9 @@ export function EnvoiEmail({ donnees, session }) {
       ? libellesBoutons(exemple, f.cible).map((libelle) => ({ libelle, url: '#' }))
       : [{ libelle: f.cible === 'non_payes' ? 'Payer mon inscription' : 'Ouvrir mon espace', url: '#' }];
   const liensExemple = [...liensPerso, ...boutonsCommuns(boutons, configApp)];
-  const blocs = blocsEmail(exemple ? prenomsEmail(exemple, f.cible) : f.cible === 'adresses' ? null : ['Anne'], f.texte || 'Votre message s’affichera ici.', signature, liensExemple);
-  const message = { cible: f.cible, valeur, boutons, sujet: f.sujet.trim(), texte: f.texte.trim(), signature, nomCible };
+  const avecBonjour = f.cible !== 'adresses' && f.bonjour;
+  const blocs = blocsEmail(!avecBonjour ? null : exemple ? prenomsEmail(exemple, f.cible) : ['Anne'], f.texte || 'Votre message s’affichera ici.', signature, liensExemple);
+  const message = { cible: f.cible, valeur, boutons, bonjour: avecBonjour, sujet: f.sujet.trim(), texte: f.texte.trim(), signature, nomCible };
 
   const verifier = () => {
     if (f.cible === 'adresses' && !liste.adresses.length) return 'Collez au moins une adresse e-mail.';
@@ -134,7 +135,7 @@ export function EnvoiEmail({ donnees, session }) {
       <p class="discret">
         {f.cible === 'adresses'
           ? 'Il part de secretariat@himmelsweg.fr. Chaque adresse reçoit un seul e-mail.'
-          : 'Il part de secretariat@himmelsweg.fr. Chaque adresse reçoit un seul e-mail, avec le prénom et un bouton vers l’espace de chacun.'}
+          : 'Il part de secretariat@himmelsweg.fr. Chaque adresse reçoit un seul e-mail.'}
       </p>
       {etat && <p class="info">{etat}</p>}
       {erreur && <p class="erreur">{erreur}</p>}
@@ -222,12 +223,20 @@ export function EnvoiEmail({ donnees, session }) {
       </label>
       <label>
         Message
-        <textarea rows="8" maxLength={EMAIL_MAX_TEXTE} value={f.texte} onInput={(e) => setF({ ...f, texte: e.currentTarget.value })} placeholder={f.cible === 'adresses' ? 'Commencez par votre formule, ex. « Chères pèlerines, ».' : '« Bonjour Marie, » est ajouté tout seul au début.'} />
+        <textarea rows="8" maxLength={EMAIL_MAX_TEXTE} value={f.texte} onInput={(e) => setF({ ...f, texte: e.currentTarget.value })} placeholder={avecBonjour ? '« Bonjour Marie, » est ajouté tout seul au début.' : 'Commencez par votre formule, ex. « Chères pèlerines, ».'} />
       </label>
+      {f.cible !== 'adresses' && (
+        <label class="case">
+          <input type="checkbox" checked={f.bonjour} onChange={(e) => setF({ ...f, bonjour: e.currentTarget.checked })} />
+          Commencer par « Bonjour » et le prénom
+        </label>
+      )}
       <small class="aide">
         {f.cible === 'adresses'
           ? 'Laissez une ligne vide entre deux paragraphes. Écrivez vous-même la formule du début : on ne connaît pas les prénoms.'
-          : 'Laissez une ligne vide entre deux paragraphes. Le bonjour avec le prénom est ajouté tout seul.'}
+          : avecBonjour
+            ? 'Laissez une ligne vide entre deux paragraphes. Le bonjour avec le prénom est ajouté tout seul.'
+            : 'Laissez une ligne vide entre deux paragraphes. Écrivez vous-même la formule du début.'}
       </small>
       <fieldset class="boutons-email">
         <legend>Boutons à la fin de l’e-mail</legend>
