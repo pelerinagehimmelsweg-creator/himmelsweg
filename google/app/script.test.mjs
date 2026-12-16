@@ -1237,12 +1237,12 @@ test('e-mail groupé : chapitre, équipe, chorale, et relance des non payés ver
 });
 
 test('e-mail groupé : limite Gmail du jour, la suite part au suivi suivant, jamais deux fois', () => {
-  const s = charger({ base: POUR_EMAIL, sessions: SESSIONS, quotaEmails: 17 }); // réserve de 15 : 2 possibles
+  const s = charger({ base: POUR_EMAIL, sessions: SESSIONS, quotaEmails: 2 }); // Gmail n'en accepte plus que 2 aujourd'hui (pas de réserve)
   const r = s.appeler(EMAIL);
   assert.equal(r.envoyes, 2);
   assert.equal(r.restants, 1);
   assert.ok(!s.lire('emailsGroupes/' + r.id).fini);
-  s.suivre(); // toujours à la limite : la réserve reste pour les e-mails automatiques
+  s.suivre(); // toujours à la limite du jour : rien ne part
   assert.equal(s.emails.length, 2);
   s.quota.reste = 100; // le lendemain
   s.suivre();

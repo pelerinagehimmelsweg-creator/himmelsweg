@@ -1994,7 +1994,6 @@ function versFiche(questions, groupe, reponses) {
 
 // ---- E-MAILS DÉBUT ----
 const EMAIL_CIBLES = ['tous', 'chapitre', 'role', 'non_payes', 'adresses'];
-// Gmail gratuit : 100 destinataires par jour pour un script. On en garde quelques-uns pour les e-mails
 // Gmail gratuit : 100 destinataires par jour pour un script. Pas de réserve (choix de florent, 16/12/2026) :
 // l'e-mail groupé part tout de suite ; les e-mails automatiques du jour peuvent alors attendre le lendemain.
 const EMAIL_RESERVE = 0;
