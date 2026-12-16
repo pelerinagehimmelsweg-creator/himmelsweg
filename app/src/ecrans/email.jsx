@@ -29,7 +29,7 @@ const EQUIPES = [
   ['chorale', 'Chorale'],
 ];
 // Au-delà, Gmail (gratuit) n'accepte plus d'e-mails aujourd'hui : la suite part toute seule dans les 24 heures.
-const PAR_JOUR = 85;
+const PAR_JOUR = 100;
 const pluriel = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
 
 export function EnvoiEmail({ donnees, session }) {
