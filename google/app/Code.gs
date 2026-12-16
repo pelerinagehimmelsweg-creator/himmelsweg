@@ -1368,9 +1368,9 @@ function messageEmail_(d) {
     const liste = analyserAdresses((Array.isArray(d.valeur) ? d.valeur : []).map(String).join('\n')).adresses;
     if (!liste.length) throw refus_('Collez au moins une adresse e-mail.');
     if (liste.length > EMAIL_MAX_ADRESSES) throw refus_('Pas plus de ' + EMAIL_MAX_ADRESSES + ' adresses à la fois.');
-    return { sujet, texte, signature, cible: d.cible, valeur: liste, boutons: boutonsChoisis(d.cible, d.boutons) };
+    return { sujet, texte, signature, cible: d.cible, valeur: liste, boutons: boutonsChoisis(d.cible, d.boutons), bonjour: false };
   }
-  return { sujet, texte, signature, cible: d.cible, valeur: d.cible === 'chapitre' || d.cible === 'role' ? d.valeur : '', boutons: boutonsChoisis(d.cible, d.boutons) };
+  return { sujet, texte, signature, cible: d.cible, valeur: d.cible === 'chapitre' || d.cible === 'role' ? d.valeur : '', boutons: boutonsChoisis(d.cible, d.boutons), bonjour: d.bonjour !== false };
 }
 
 /** Destinataires du moment (fiches, inscriptions et clés des liens personnels lus d'un coup). */
@@ -1493,7 +1493,7 @@ function poursuivreEmail_(id) {
         // Plus concerné depuis (paiement reçu, inscription annulée, inscrit entre-temps…) : on passe.
         if (g) {
           try {
-            envoyerEmailGroupe_(a, envoi.sujet, blocsEmail(prenomsEmail(g, envoi.cible), envoi.texte, envoi.signature, boutonsDuGroupe_(g, envoi.cible, envoi.boutons, cles, config)));
+            envoyerEmailGroupe_(a, envoi.sujet, blocsEmail(prenomsEmail(g, envoi.cible, envoi.bonjour), envoi.texte, envoi.signature, boutonsDuGroupe_(g, envoi.cible, envoi.boutons, cles, config)));
             envoyes++;
             possible--;
           } catch (err) {
@@ -1542,7 +1542,7 @@ function emailEssai_(d) {
     else if (m.cible !== 'adresses') perso = [{ libelle: 'Ouvrir mon espace', url: ADRESSE_ESPACE }];
   }
   const liens = perso.concat(boutonsCommuns(m.boutons, lireDocument_('config/app') || {}));
-  envoyerEmailGroupe_(appelant.email, '[Essai] ' + m.sujet, blocsEmail(prenomsEmail(groupe, m.cible), m.texte, m.signature, liens));
+  envoyerEmailGroupe_(appelant.email, '[Essai] ' + m.sujet, blocsEmail(prenomsEmail(groupe, m.cible, m.bonjour), m.texte, m.signature, liens));
   return { envoye: true, a: appelant.email };
 }
 
@@ -2011,8 +2011,8 @@ const EMAIL_BOUTONS = [
 ];
 // Adresses des boutons ; don et boutique suivent le réglage « Boutique et don » de l'app (config/app).
 const EMAIL_LIENS = {
-  inscrire: 'https://app.himmelsweg.fr/inscription',
-  inviter: 'https://app.himmelsweg.fr/inviter',
+  inscrire: 'https://himmelsweg.fr/inscription/',
+  inviter: 'https://himmelsweg.fr/inviter/',
   don: 'https://www.helloasso.com/associations/association-pour-le-culte-catholique-traditionnel-en-alsace/formulaires/5',
   boutique: 'https://www.helloasso.com/associations/association-pour-le-culte-catholique-traditionnel-en-alsace/boutiques/boutique-himmelsweg',
   site: 'https://himmelsweg.fr/',
@@ -2169,6 +2169,9 @@ function libellesBoutons(groupe, cible) {
   if (groupe.ids.length <= 1) return groupe.ids.map(() => 'Ouvrir mon espace');
   return groupe.ids.map((id, i) => 'Espace de ' + (groupe.prenomsIds[i] || 'la personne ' + (i + 1)));
 }
-/** Prénoms à saluer : aucun bonjour automatique pour une liste d'adresses (on n'y connaît pas les prénoms). */
-const prenomsEmail = (groupe, cible) => (cible === 'adresses' ? null : groupe ? groupe.prenoms : []);
+/**
+ * Prénoms à saluer, ou null : pas de « Bonjour Marie, » ajouté (case décochée par l'admin, ou liste d'adresses :
+ * on n'y connaît pas les prénoms). bonjour absent (ancien envoi) = bonjour ajouté.
+ */
+const prenomsEmail = (groupe, cible, bonjour) => (cible === 'adresses' || bonjour === false ? null : groupe ? groupe.prenoms : []);
 // ---- E-MAILS FIN ----

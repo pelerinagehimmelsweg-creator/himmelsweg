@@ -77,8 +77,16 @@ test('boutons cochés : par défaut, nettoyés, dans l’ordre, liens don/boutiq
   assert.deepEqual(boutonsChoisis('tous', []), []);
   const b = boutonsCommuns(['perso', 'inviter', 'don'], { don: 'https://exemple.fr/don', boutique: 'javascript:alert(1)' });
   assert.deepEqual(b, [
-    { libelle: 'Inviter des amis', url: 'https://app.himmelsweg.fr/inviter' },
+    { libelle: 'Inviter des amis', url: 'https://himmelsweg.fr/inviter/' },
     { libelle: 'Faire un don', url: 'https://exemple.fr/don' },
   ]);
   assert.equal(boutonsCommuns(['boutique'], { boutique: 'javascript:alert(1)' })[0].url.startsWith('https://www.helloasso.com/'), true);
+});
+
+test('bonjour avec le prénom : ajouté par défaut, enlevé si décoché', () => {
+  const g = { prenoms: ['Marie'] };
+  assert.deepEqual(prenomsEmail(g, 'tous', undefined), ['Marie']);
+  assert.deepEqual(prenomsEmail(g, 'tous', true), ['Marie']);
+  assert.equal(prenomsEmail(g, 'tous', false), null);
+  assert.equal(prenomsEmail(g, 'adresses', true), null);
 });

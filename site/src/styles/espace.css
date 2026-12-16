@@ -114,3 +114,24 @@
 .espace-mots { margin-top: 1rem; }
 .espace-pied .texte p { margin-bottom: .4rem; }
 .petit .texte p { margin: 0; }
+
+/* Inviter des amis (/inviter/) : l'invitation de l'app (app/src/ecrans/inviter.jsx) dans la page du site. */
+.inviter-page h1 { text-align: center; }
+.inviter-page .discret { text-align: center; }
+.inviter-page .inviter-moi { max-width: 360px; margin: 0 auto 1rem; }
+.inviter-page .actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: center; margin-top: .5rem; }
+.inviter-page .bouton { display: inline-flex; align-items: center; justify-content: center; }
+.inviter-page .bouton.petit { padding: .4rem 1.1rem; font-size: .95rem; }
+.inviter-page .bouton.secondaire { background: transparent; color: var(--rouge); }
+.inviter-page .bouton.secondaire:hover { background: #fbe9e6; }
+.inviter-page .bouton.large { width: 100%; font-size: 1.1rem; margin-bottom: .6rem; }
+.inviter-page .invitation { display: flex; justify-content: center; margin: .4rem 0 1rem; }
+.inviter-page .invitation canvas { width: min(100%, 340px); height: auto; aspect-ratio: 9 / 16; border-radius: 16px; box-shadow: 0 8px 28px rgba(0,0,0,.25); background: #231c18; }
+.inviter-page .choix-photo { display: flex; justify-content: center; gap: .5rem; margin: -.3rem 0 1rem; }
+.inviter-page .choix-photo button { padding: 0; border: 3px solid transparent; border-radius: 10px; background: none; cursor: pointer; overflow: hidden; width: 56px; aspect-ratio: 2 / 3; }
+.inviter-page .choix-photo button.choisie { border-color: var(--rouge); }
+.inviter-page .choix-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.inviter-page .partage { max-width: 420px; margin: 0 auto; }
+.inviter-page .partage-liens { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.inviter-page .partage-liens .bouton { padding-left: .3rem; padding-right: .3rem; }
+.inviter-page .petit-texte { text-align: center; font-size: .9rem; max-width: 420px; margin: 1rem auto 0; }
