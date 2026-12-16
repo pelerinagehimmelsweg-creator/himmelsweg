@@ -35,6 +35,15 @@ export function lienInvitation(session, mode) {
   return `${base}?${p.toString().replace("demo=&", "demo&")}`;
 }
 
+/** Lien d'inscription de la page publique (sans compte) : garde seulement le prénom de qui invite. */
+export function lienInvitationPublique(prenom, mode) {
+  const p = new URLSearchParams();
+  if (prenom) p.set("de", prenom);
+  const base = mode === "demo" ? `${location.origin}/inscription?demo` : "https://app.himmelsweg.fr/inscription";
+  const q = p.toString();
+  return q ? `${base}${base.includes("?") ? "&" : "?"}${q}` : base;
+}
+
 export const messageInvitation = (prenom, lien) =>
   `${prenom ? `${prenom} vous invite` : "Je vous invite"} sur le chemin du Ciel 🙏\n` +
   `Les 7, 8 et 9 mai 2027, trois jours à pied de Scherwiller à Colmar avec le pèlerinage Himmelsweg.\n` +
@@ -434,8 +443,15 @@ export async function enregistrerVideo(toile, opts, surAvance) {
   return new File([new Blob(morceaux, { type: "video/mp4" })], "invitation-himmelsweg.mp4", { type: "video/mp4" });
 }
 
-export function Inviter({ donnees, session }) {
+/**
+ * publique : page app.himmelsweg.fr/inviter, sans compte (bouton « Inviter des amis » des e-mails) :
+ * on écrit son prénom et on choisit Pèlerine / Pèlerin, puis même image, même vidéo, mêmes partages.
+ */
+export function Inviter({ donnees, session: s, publique = false }) {
   const canvas = useRef(null);
+  const [moi, setMoi] = useState({ prenom: "", groupe: "F" });
+  const [prenomDessine, setPrenomDessine] = useState("");
+  const session = publique ? { id: "", prenom: moi.prenom.trim(), groupe: moi.groupe } : s;
   const admin = !!session.estAdmin;
   const config = useAbonnement(
     (cb) => donnees.ecouterConfigApp(cb),
@@ -444,12 +460,12 @@ export function Inviter({ donnees, session }) {
   );
   const [groupeApercu, setGroupeApercu] = useState("F");
   const groupe = admin ? groupeApercu : session.groupe;
-  const prenom = admin ? "Prénom" : session.prenom;
+  const prenom = admin ? "Prénom" : publique ? prenomDessine : session.prenom;
   const mot = config ? motInvitation(config, groupe) : null;
   const [pret, setPret] = useState(false);
   const [msg, setMsg] = useState("");
-  const lien = lienInvitation(session, donnees.mode);
-  const message = messageInvitation(session.prenom, lien);
+  const lien = publique ? lienInvitationPublique(prenomDessine, donnees.mode) : lienInvitation(session, donnees.mode);
+  const message = messageInvitation(publique ? prenomDessine : session.prenom, lien);
   const amis = Number(session.amisInscrits) || 0;
 
   const [photo, setPhoto] = useState(0);
@@ -465,7 +481,17 @@ export function Inviter({ donnees, session }) {
       .then(() => !arret.stop && setPret(true))
       .catch(() => setMsg("L’image n’a pas pu être préparée."));
     return () => (arret.stop = true);
-  }, [mot, groupe, photo]);
+  }, [mot, groupe, photo, prenomDessine]);
+
+  // Page publique : le prénom tapé s'inscrit sur l'image un instant après la frappe.
+  useEffect(() => {
+    if (!publique) return;
+    const t = setTimeout(() => {
+      setPrenomDessine(moi.prenom.trim().slice(0, 40));
+      setFichierVideo(null);
+    }, 400);
+    return () => clearTimeout(t);
+  }, [moi.prenom]);
 
   // Deux temps : on prépare la vidéo (8 s), puis on la partage d'une nouvelle touche
   // (les téléphones n'ouvrent le partage que juste après qu'on a touché l'écran).
@@ -547,10 +573,12 @@ export function Inviter({ donnees, session }) {
 
   return (
     <>
-      <a class="lien-retour" href="#/">
-        ‹ Accueil
-      </a>
-      <h1>Inviter un ami</h1>
+      {!publique && (
+        <a class="lien-retour" href="#/">
+          ‹ Accueil
+        </a>
+      )}
+      <h1>{publique ? "Inviter des amis" : "Inviter un ami"}</h1>
       {amis > 0 && (
         <p class="info">
           🎉 {amis} {amis > 1 ? "amis inscrits" : "ami inscrit"} grâce à vous.
@@ -560,8 +588,45 @@ export function Inviter({ donnees, session }) {
       <p class="discret">
         {admin
           ? "Aperçu de l’image que les pèlerins partagent, avec leur prénom et leur propre QR code."
-          : "Voici votre invitation personnelle. Le QR code et le lien mènent à l’inscription."}
+          : publique
+            ? "Écrivez votre prénom : il s’affiche sur l’invitation. Le QR code et le lien mènent à l’inscription."
+            : "Voici votre invitation personnelle. Le QR code et le lien mènent à l’inscription."}
       </p>
+      {publique && (
+        <div class="formulaire inviter-moi">
+          <label>
+            Votre prénom
+            <input
+              maxLength={40}
+              autocomplete="given-name"
+              value={moi.prenom}
+              onInput={(e) => setMoi({ ...moi, prenom: e.currentTarget.value })}
+              placeholder="Ex. : Marie"
+            />
+          </label>
+          <div class="actions" role="group" aria-label="Vous êtes">
+            {[
+              ["F", "Pèlerine"],
+              ["H", "Pèlerin"],
+            ].map(([g, nom]) => (
+              <button
+                key={g}
+                type="button"
+                class={`bouton petit ${moi.groupe === g ? "" : "secondaire"}`}
+                aria-pressed={moi.groupe === g}
+                disabled={video !== null}
+                onClick={() => {
+                  setMoi({ ...moi, groupe: g });
+                  setPhoto(0);
+                  setFichierVideo(null);
+                }}
+              >
+                {nom}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div class="invitation">
         <canvas
           ref={canvas}
