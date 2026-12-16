@@ -47,6 +47,8 @@ popup:
   image: ../../assets/photos/vignes-marche.jpg
   trajet: true
   titre: Himmelsweg 2027
-  message: Les inscriptions pour les femmes et les hommes ouvrent bientôt !
-  bouton_texte: "Suivez nous sur Instagram "
-  bouton_lien: https://www.instagram.com/himmelsweg__/
+  message: |-
+    Les inscriptions pour les femmes et les hommes sont ouvertes ! 
+    A bientôt sur le Chemin du Ciel...
+  bouton_texte: Je m'inscris
+  bouton_lien: https://himmelsweg.fr/inscription/
