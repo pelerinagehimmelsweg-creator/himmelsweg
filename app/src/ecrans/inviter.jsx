@@ -467,7 +467,8 @@ export function Inviter({ donnees, session: s, publique = false }) {
   const [photo, setPhoto] = useState(0);
   const opts = { groupe, prenom, mot, lien, jours: joursAvant(), photo };
   const [video, setVideo] = useState(null); // null, ou avancement de l'enregistrement (0 → 1)
-  const peutVideo = useMemo(() => !admin && !!formatVideo(), [admin]);
+  // Pas de vidéo sur la page publique du site (choix de florent, 16/12/2026) : image et partages seulement.
+  const peutVideo = useMemo(() => !admin && !publique && !!formatVideo(), [admin, publique]);
 
   useEffect(() => {
     if (mot === null) return;
