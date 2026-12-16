@@ -1,7 +1,7 @@
 // E-mail groupé des admins : destinataires et contenu (mêmes règles que le script Google). Lancer : node --test tests/emails.test.js
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blocsEmail, bonjourEmail, destinatairesEmail, libellesBoutons } from '../src/donnees/emails.js';
+import { analyserAdresses, blocsEmail, bonjourEmail, destinatairesEmail, libellesBoutons, prenomsEmail } from '../src/donnees/emails.js';
 
 const MEMBRES = [
   { id: 'marie', prenom: 'Marie', email: 'Famille@Exemple.fr', chapitre: 'A', roles: ['pelerin'], statut: 'inscrit' },
@@ -52,4 +52,20 @@ test('bonjour avec les prénoms, un bouton par personne, signature', () => {
   assert.deepEqual(blocs.map((b) => b.type), ['texte', 'texte', 'texte', 'bouton', 'signature']);
   assert.equal(blocs[2].texte, 'Deuxième\nligne.');
   assert.equal(blocs.at(-1).texte, 'Le secrétariat du pèlerinage Himmelsweg');
+});
+
+test('liste d’adresses collée : noms, numéros et doublons enlevés', () => {
+  const { adresses, refusees } = analyserAdresses('1. Anne Martin <Anne@Exemple.fr>,\n2. "paul@exemple.fr" <paul@exemple.fr>,\n3. anne@exemple.fr,\n4. pas une adresse@,\nMartin, Jean <jean@exemple.fr>; zoe@exemple.fr');
+  assert.deepEqual(adresses, ['anne@exemple.fr', 'paul@exemple.fr', 'jean@exemple.fr', 'zoe@exemple.fr']);
+  assert.deepEqual(refusees, ['4. pas une adresse@']);
+});
+
+test('liste d’adresses : ceux qui sont déjà inscrits ne reçoivent rien, un bouton pour s’inscrire, pas de bonjour', () => {
+  const d = destinatairesEmail(MEMBRES, DOSSIERS, 'adresses', ['jean@exemple.fr', 'famille@exemple.fr', 'odile@exemple.fr', 'luc@exemple.fr', 'nouvelle@exemple.fr']);
+  assert.deepEqual(d.groupes.map((g) => g.email), ['luc@exemple.fr', 'nouvelle@exemple.fr']);
+  assert.equal(d.dejaInscrits, 3);
+  assert.deepEqual(libellesBoutons(d.groupes[0], 'adresses'), ['Je m’inscris']);
+  assert.equal(prenomsEmail(d.groupes[0], 'adresses'), null);
+  const blocs = blocsEmail(null, 'Chères pèlerines,\n\nÀ bientôt.', 'Sarah', [{ libelle: 'Je m’inscris', url: 'u' }]);
+  assert.deepEqual(blocs.map((b) => b.texte), ['Chères pèlerines,', 'À bientôt.', 'Je m’inscris', 'Sarah']);
 });

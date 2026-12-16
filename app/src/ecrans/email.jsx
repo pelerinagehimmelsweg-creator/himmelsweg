@@ -1,10 +1,11 @@
-// Onglet Messages → Envoyer un e-mail : un e-mail du secrétariat à tous, un chapitre, une équipe ou les non payés.
+// Onglet Messages → Envoyer un e-mail : un e-mail du secrétariat à tous, un chapitre, une équipe, les non payés
+// ou une liste d'adresses collée (ex. : pèlerins des années passées, invités à s'inscrire).
 // Une adresse = un e-mail (« Bonjour Marie et Paul », un bouton par personne vers son espace pèlerin).
 import { useState } from 'preact/hooks';
 import { useAbonnement } from '../composants/base.jsx';
 import { useResponsables } from './contenus.jsx';
 import { SIGNATURES, texteSignature, titreDe } from '../donnees/responsables.js';
-import { EMAIL_MAX_SUJET, EMAIL_MAX_TEXTE, blocsEmail, destinatairesEmail, libellesBoutons } from '../donnees/emails.js';
+import { EMAIL_MAX_ADRESSES, EMAIL_MAX_SUJET, EMAIL_MAX_TEXTE, analyserAdresses, blocsEmail, destinatairesEmail, libellesBoutons, prenomsEmail } from '../donnees/emails.js';
 import { quandNotification } from '../donnees/notifications.js';
 
 const EQUIPES = [
@@ -24,7 +25,7 @@ export function EnvoiEmail({ donnees, session }) {
   const chapitres = useAbonnement((cb) => donnees.ecouterChapitres(cb), [donnees], []);
   const envois = useAbonnement((cb) => donnees.ecouterEmailsGroupes(cb), [donnees], []);
   const resp = useResponsables(donnees);
-  const [f, setF] = useState({ cible: 'tous', valeur: '', sujet: '', texte: '', signature: null });
+  const [f, setF] = useState({ cible: 'tous', valeur: '', liste: '', sujet: '', texte: '', signature: null });
   const [etat, setEtat] = useState('');
   const [erreur, setErreur] = useState('');
   const [occupe, setOccupe] = useState('');
@@ -33,24 +34,32 @@ export function EnvoiEmail({ donnees, session }) {
   const choix = titreDe(resp, session?.email) ?? '';
   const signatureId = f.signature ?? choix;
   const signature = texteSignature(resp, signatureId);
-  const choisi = f.cible === 'tous' || f.cible === 'non_payes' || !!f.valeur;
-  const dest = choisi ? destinatairesEmail(membres ?? [], dossiers, f.cible, f.valeur) : { groupes: [], personnes: 0, sansAdresse: 0 };
+  const liste = f.cible === 'adresses' ? analyserAdresses(f.liste) : { adresses: [], refusees: [] };
+  const valeur = f.cible === 'adresses' ? liste.adresses : f.valeur;
+  const choisi = f.cible === 'tous' || f.cible === 'non_payes' || (f.cible === 'adresses' ? liste.adresses.length > 0 : !!f.valeur);
+  const dest = choisi ? destinatairesEmail(membres ?? [], dossiers, f.cible, valeur) : { groupes: [], personnes: 0, sansAdresse: 0, dejaInscrits: 0 };
   const nomCible =
     f.cible === 'tous'
       ? 'Tous les inscrits'
       : f.cible === 'non_payes'
         ? 'Inscriptions non payées'
-        : f.cible === 'chapitre'
+        : f.cible === 'adresses'
+          ? `Liste de ${pluriel(liste.adresses.length, 'adresse', 'adresses')}`
+          : f.cible === 'chapitre'
           ? `Chapitre ${chapitres.find((c) => c.id === f.valeur)?.nom ?? ''}`.trim()
           : (EQUIPES.find(([v]) => v === f.valeur)?.[1] ?? 'Une équipe');
 
   // Aperçu : la première adresse qui partage une boîte (s'il y en a), sinon la première de la liste.
   const exemple = dest.groupes.find((g) => g.ids.length > 1 || g.dossiers.length > 1) ?? dest.groupes[0];
-  const liensExemple = exemple ? libellesBoutons(exemple, f.cible).map((libelle) => ({ libelle, url: '#' })) : [{ libelle: f.cible === 'non_payes' ? 'Payer mon inscription' : 'Ouvrir mon espace', url: '#' }];
-  const blocs = blocsEmail(exemple?.prenoms ?? ['Anne'], f.texte || 'Votre message s’affichera ici.', signature, liensExemple);
-  const message = { cible: f.cible, valeur: f.valeur, sujet: f.sujet.trim(), texte: f.texte.trim(), signature, nomCible };
+  const liensExemple = exemple
+    ? libellesBoutons(exemple, f.cible).map((libelle) => ({ libelle, url: '#' }))
+    : [{ libelle: f.cible === 'non_payes' ? 'Payer mon inscription' : f.cible === 'adresses' ? libellesBoutons(null, 'adresses')[0] : 'Ouvrir mon espace', url: '#' }];
+  const blocs = blocsEmail(exemple ? prenomsEmail(exemple, f.cible) : f.cible === 'adresses' ? null : ['Anne'], f.texte || 'Votre message s’affichera ici.', signature, liensExemple);
+  const message = { cible: f.cible, valeur, sujet: f.sujet.trim(), texte: f.texte.trim(), signature, nomCible };
 
   const verifier = () => {
+    if (f.cible === 'adresses' && !liste.adresses.length) return 'Collez au moins une adresse e-mail.';
+    if (f.cible === 'adresses' && liste.adresses.length > EMAIL_MAX_ADRESSES) return `Pas plus de ${EMAIL_MAX_ADRESSES} adresses à la fois.`;
     if (!choisi) return 'Choisissez à qui envoyer.';
     if (!message.sujet || !message.texte) return 'Écrivez un objet et un message.';
     return '';
@@ -88,7 +97,7 @@ export function EnvoiEmail({ donnees, session }) {
               (r.restants ? ` Gmail limite les envois du jour : ${r.restants} partiront tout seuls dans les 24 heures.` : '') +
               (r.echecs ? ` ${pluriel(r.echecs, 'adresse refusée', 'adresses refusées')} : voir le suivi.` : ''),
       );
-      setF({ ...f, sujet: '', texte: '' });
+      setF({ ...f, sujet: '', texte: '', liste: '' });
     } catch (er) {
       setErreur(er.message);
     }
@@ -101,7 +110,11 @@ export function EnvoiEmail({ donnees, session }) {
         ← Retour
       </a>
       <h1>Envoyer un e-mail</h1>
-      <p class="discret">Il part de secretariat@himmelsweg.fr. Chaque adresse reçoit un seul e-mail, avec le prénom et un bouton vers l’espace de chacun.</p>
+      <p class="discret">
+        {f.cible === 'adresses'
+          ? 'Il part de secretariat@himmelsweg.fr. Chaque adresse reçoit un seul e-mail, avec un bouton pour s’inscrire.'
+          : 'Il part de secretariat@himmelsweg.fr. Chaque adresse reçoit un seul e-mail, avec le prénom et un bouton vers l’espace de chacun.'}
+      </p>
       {etat && <p class="info">{etat}</p>}
       {erreur && <p class="erreur">{erreur}</p>}
 
@@ -113,6 +126,7 @@ export function EnvoiEmail({ donnees, session }) {
             <option value="chapitre">Un chapitre</option>
             <option value="role">Une équipe</option>
             <option value="non_payes">Inscriptions non payées</option>
+            <option value="adresses">Une liste d’adresses (pas encore inscrits)</option>
           </select>
         </label>
         {(f.cible === 'chapitre' || f.cible === 'role') && (
@@ -130,6 +144,28 @@ export function EnvoiEmail({ donnees, session }) {
         )}
       </div>
       {f.cible === 'non_payes' && <small class="aide">L’e-mail va à la personne qui a fait l’inscription, avec un bouton pour payer.</small>}
+      {f.cible === 'adresses' && (
+        <>
+          <label>
+            Adresses
+            <textarea
+              rows="6"
+              value={f.liste}
+              onInput={(e) => setF({ ...f, liste: e.currentTarget.value })}
+              placeholder={'Collez les adresses, une par ligne ou séparées par des virgules.\nEx. : Anne Martin <anne@exemple.fr>, paul@exemple.fr'}
+            />
+          </label>
+          <small class="aide">
+            Les noms, numéros et doublons sont enlevés tout seuls. Ceux qui sont déjà inscrits ne reçoivent rien. Le bouton « Je m’inscris » mène au formulaire d’inscription.
+          </small>
+          {liste.refusees.length > 0 && (
+            <p class="aide">
+              {pluriel(liste.refusees.length, 'adresse illisible', 'adresses illisibles')}, mise{liste.refusees.length > 1 ? 's' : ''} de côté : {liste.refusees.join(' · ')}
+            </p>
+          )}
+          {choisi && dest.dejaInscrits > 0 && <p class="aide">{pluriel(dest.dejaInscrits, 'personne est déjà inscrite', 'personnes sont déjà inscrites')} : rien ne leur sera envoyé.</p>}
+        </>
+      )}
 
       {choisi && membres && (
         <section class="compte-email">
@@ -165,9 +201,13 @@ export function EnvoiEmail({ donnees, session }) {
       </label>
       <label>
         Message
-        <textarea rows="8" maxLength={EMAIL_MAX_TEXTE} value={f.texte} onInput={(e) => setF({ ...f, texte: e.currentTarget.value })} placeholder="« Bonjour Marie, » est ajouté tout seul au début." />
+        <textarea rows="8" maxLength={EMAIL_MAX_TEXTE} value={f.texte} onInput={(e) => setF({ ...f, texte: e.currentTarget.value })} placeholder={f.cible === 'adresses' ? 'Commencez par votre formule, ex. « Chères pèlerines, ».' : '« Bonjour Marie, » est ajouté tout seul au début.'} />
       </label>
-      <small class="aide">Laissez une ligne vide entre deux paragraphes. Le bonjour avec le prénom et le bouton vers l’espace sont ajoutés tout seuls.</small>
+      <small class="aide">
+        {f.cible === 'adresses'
+          ? 'Laissez une ligne vide entre deux paragraphes. Écrivez vous-même la formule du début : on ne connaît pas les prénoms. Le bouton « Je m’inscris » est ajouté tout seul.'
+          : 'Laissez une ligne vide entre deux paragraphes. Le bonjour avec le prénom et le bouton vers l’espace sont ajoutés tout seuls.'}
+      </small>
       <label>
         Signé par
         <select value={signatureId} onChange={(e) => setF({ ...f, signature: e.currentTarget.value })}>

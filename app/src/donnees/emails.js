@@ -4,26 +4,56 @@
 // L'aperçu de l'app et l'e-mail réellement envoyé suivent donc exactement les mêmes règles.
 
 // ---- E-MAILS DÉBUT ----
-const EMAIL_CIBLES = ['tous', 'chapitre', 'role', 'non_payes'];
+const EMAIL_CIBLES = ['tous', 'chapitre', 'role', 'non_payes', 'adresses'];
 // Gmail gratuit : 100 destinataires par jour pour un script. On en garde quelques-uns pour les e-mails
 // automatiques (liens après paiement, relances, lien perdu) ; le reste part dès que Gmail le permet.
 const EMAIL_RESERVE = 15;
 const EMAIL_MAX_SUJET = 120;
 const EMAIL_MAX_TEXTE = 5000;
+// Liste d'adresses collée par l'admin (ex. : pèlerins des années passées, pas encore inscrits).
+const EMAIL_MAX_ADRESSES = 400;
 
 const adresseEmail = (v) => String(v || '').trim().toLowerCase();
 const emailValide = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && v.length <= 120;
 
 /**
+ * Adresses collées telles qu'elles viennent d'un carnet d'adresses ou d'un e-mail :
+ * « 1. Anne Martin <anne@x.fr>, », « "anne@x.fr" <anne@x.fr> », une par ligne ou séparées par des virgules.
+ * Rend { adresses: [adresses uniques, en minuscules, dans l'ordre], refusees: [morceaux sans adresse valable] }.
+ */
+function analyserAdresses(texte) {
+  const adresses = [];
+  const refusees = [];
+  String(texte || '')
+    .split(/[\n,;]+/)
+    .map((m) => m.trim())
+    .filter(Boolean)
+    .forEach((m) => {
+      const entre = /<([^<>\s]+)>/.exec(m);
+      const brut = entre ? entre[1] : m.replace(/^\d+[.)]\s*/, '').replace(/^["']+|["']+$/g, '');
+      const a = adresseEmail(brut);
+      if (!emailValide(a)) {
+        // Un numéro seul (« 12. ») ou un nom coupé par une virgule n'est pas une erreur à signaler.
+        if (/@/.test(m)) refusees.push(m);
+        return;
+      }
+      if (adresses.indexOf(a) === -1) adresses.push(a);
+    });
+  return { adresses, refusees };
+}
+
+/**
  * Qui reçoit l'e-mail : une adresse = un e-mail (une famille qui partage une adresse en reçoit un seul).
  * cible : 'tous' | 'chapitre' (valeur = id du chapitre) | 'role' (valeur = équipe, ou 'chorale')
- *       | 'non_payes' (la personne qui a inscrit et doit encore payer).
- * Rend { groupes: [{ email, prenoms, ids, prenomsIds, dossiers }], personnes, sansAdresse }, trié par adresse.
+ *       | 'non_payes' (la personne qui a inscrit et doit encore payer)
+ *       | 'adresses' (valeur = liste d'adresses ; celles déjà inscrites cette année sont mises de côté).
+ * Rend { groupes: [{ email, prenoms, ids, prenomsIds, dossiers }], personnes, sansAdresse, dejaInscrits }, trié par adresse.
  */
 function destinatairesEmail(membres, dossiers, cible, valeur) {
   const groupes = {};
   let personnes = 0;
   let sansAdresse = 0;
+  let dejaInscrits = 0;
   const ajouter = (email, prenom, id, dossier) => {
     personnes++;
     const a = adresseEmail(email);
@@ -40,7 +70,16 @@ function destinatairesEmail(membres, dossiers, cible, valeur) {
     }
     if (dossier) g.dossiers.push(dossier);
   };
-  if (cible === 'non_payes') {
+  if (cible === 'adresses') {
+    // Déjà inscrit cette année (fiche ou personne qui a fait l'inscription) : pas d'invitation.
+    const inscrits = {};
+    (membres || []).filter((m) => m.statut !== 'annule').forEach((m) => (inscrits[adresseEmail(m.email)] = true));
+    (dossiers || []).filter((d) => d.statut !== 'annule' && d.payeur).forEach((d) => (inscrits[adresseEmail(d.payeur.email)] = true));
+    (Array.isArray(valeur) ? valeur : []).slice(0, EMAIL_MAX_ADRESSES).forEach((email) => {
+      if (inscrits[adresseEmail(email)]) dejaInscrits++;
+      else ajouter(email, '', null, null);
+    });
+  } else if (cible === 'non_payes') {
     (dossiers || [])
       .filter((d) => d.statut === 'en_attente' && d.payeur)
       .forEach((d) => ajouter(d.payeur.email, d.payeur.prenom, null, { id: d.id, noms: d.noms || [] }));
@@ -62,6 +101,7 @@ function destinatairesEmail(membres, dossiers, cible, valeur) {
       .map((k) => groupes[k]),
     personnes,
     sansAdresse,
+    dejaInscrits,
   };
 }
 
@@ -76,9 +116,10 @@ function bonjourEmail(prenoms) {
 /**
  * Contenu de l'e-mail, en blocs : { type: 'texte', texte } ou { type: 'bouton', texte, lien }.
  * liens = [{ libelle, url }] : un bouton par personne (espace pèlerin) ou par inscription à payer.
+ * prenoms = null : pas de « Bonjour » ajouté (l'admin écrit sa propre formule, ex. « Chères pèlerines, »).
  */
 function blocsEmail(prenoms, texte, signature, liens) {
-  const blocs = [{ type: 'texte', texte: bonjourEmail(prenoms) }];
+  const blocs = prenoms === null ? [] : [{ type: 'texte', texte: bonjourEmail(prenoms) }];
   String(texte || '')
     .replace(/\r\n?/g, '\n')
     .trim()
@@ -92,6 +133,7 @@ function blocsEmail(prenoms, texte, signature, liens) {
 
 /** Libellés des boutons : « Ouvrir mon espace », ou « Espace de Marie » quand une adresse sert à plusieurs. */
 function libellesBoutons(groupe, cible) {
+  if (cible === 'adresses') return ['Je m’inscris'];
   if (cible === 'non_payes') {
     if (groupe.dossiers.length <= 1) return groupe.dossiers.map(() => 'Payer mon inscription');
     return groupe.dossiers.map((d) => 'Payer l’inscription de ' + (d.noms.join(', ') || 'mon dossier'));
@@ -99,6 +141,8 @@ function libellesBoutons(groupe, cible) {
   if (groupe.ids.length <= 1) return groupe.ids.map(() => 'Ouvrir mon espace');
   return groupe.ids.map((id, i) => 'Espace de ' + (groupe.prenomsIds[i] || 'la personne ' + (i + 1)));
 }
+/** Prénoms à saluer : aucun bonjour automatique pour une liste d'adresses (on n'y connaît pas les prénoms). */
+const prenomsEmail = (groupe, cible) => (cible === 'adresses' ? null : groupe ? groupe.prenoms : []);
 // ---- E-MAILS FIN ----
 
-export { EMAIL_CIBLES, EMAIL_MAX_SUJET, EMAIL_MAX_TEXTE, EMAIL_RESERVE, blocsEmail, bonjourEmail, destinatairesEmail, libellesBoutons };
+export { EMAIL_CIBLES, EMAIL_MAX_ADRESSES, EMAIL_MAX_SUJET, EMAIL_MAX_TEXTE, EMAIL_RESERVE, analyserAdresses, blocsEmail, bonjourEmail, destinatairesEmail, libellesBoutons, prenomsEmail };
