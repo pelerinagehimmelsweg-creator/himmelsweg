@@ -1,4 +1,5 @@
-// « Offrir le pèlerinage » : app.himmelsweg.fr/offrir (public, sans connexion).
+// « Offrir le pèlerinage » : himmelsweg.fr/offrir/ (page du site, voir site/src/components/Offrir.jsx),
+// aussi ouvert par app.himmelsweg.fr/offrir en démo. Public, sans connexion.
 // La personne qui offre choisit la place, paie sur HelloAsso, puis reçoit une carte cadeau avec un code
 // (à imprimer, enregistrer en image ou transférer). Le bénéficiaire s'inscrit avec ce code, sans payer.
 import { useEffect, useState } from 'preact/hooks';
@@ -9,24 +10,33 @@ import { CADEAU_ADRESSE_INSCRIPTION, CADEAU_MAX_MOT, jourCadeauLong, jourCadeauV
 import pelerine from '../composants/photos/f3.jpg';
 import pelerin from '../composants/photos/accueil-h.jpg';
 
-const PHOTOS = { F: pelerine, H: pelerin };
+// Dans l'app (Vite), une image importée est une adresse ; sur le site (Astro), un objet { src }.
+const adresse = (x) => (typeof x === 'string' ? x : x.src);
+const PHOTOS = { F: adresse(pelerine), H: adresse(pelerin) };
 const BROUILLON = 'himmelsweg-offrir-brouillon';
 const CLE_CARTES = 'himmelsweg-cartes-cadeaux';
 const enDemo = () => new URLSearchParams(location.search).has('demo');
 const lienOffrir = (chemin, params = {}) => {
   const p = new URLSearchParams(params);
   const q = p.toString() + (enDemo() ? `${p.toString() ? '&' : ''}demo` : '');
-  return `/offrir${chemin}${q ? `?${q}` : ''}`;
+  return `/offrir${chemin}/${q ? `?${q}` : ''}`;
 };
 
 export function Offrir({ donnees }) {
+  return (
+    <CoquePublique donnees={donnees}>
+      <ContenuOffrir donnees={donnees} />
+    </CoquePublique>
+  );
+}
+
+/** Formulaire, carte ou paiement simulé, selon l'adresse (/offrir/, /offrir/carte/?ref=…, /offrir/demo-paiement/?ref=…). */
+export function ContenuOffrir({ donnees, intro = true }) {
   const chemin = location.pathname.replace(/\/+$/, '');
   const ref = new URLSearchParams(location.search).get('ref');
-  let contenu;
-  if (chemin.endsWith('/carte') && ref) contenu = <Carte donnees={donnees} ref_={ref} />;
-  else if (chemin.endsWith('/demo-paiement') && ref && donnees.simulerPaiement) contenu = <PaiementDemo donnees={donnees} ref_={ref} />;
-  else contenu = <Formulaire donnees={donnees} />;
-  return <CoquePublique donnees={donnees}>{contenu}</CoquePublique>;
+  if (chemin.endsWith('/carte') && ref) return <Carte donnees={donnees} ref_={ref} />;
+  if (chemin.endsWith('/demo-paiement') && ref && donnees.simulerPaiement) return <PaiementDemo donnees={donnees} ref_={ref} />;
+  return <Formulaire donnees={donnees} intro={intro} />;
 }
 
 /** Jour proposé pour l'envoi au bénéficiaire : le 25 décembre s'il est à venir, sinon demain. */
@@ -45,7 +55,7 @@ function lireBrouillon() {
   return { tarif: '', pour: { prenom: '', groupe: '' }, mot: '', de: { prenom: '', nom: '', email: '' }, parEmail: false, envoi: { email: '', jour: jourParDefaut() } };
 }
 
-function Formulaire({ donnees }) {
+function Formulaire({ donnees, intro }) {
   const config = useAbonnement((cb) => donnees.ecouterConfig(cb), [donnees], undefined);
   const [f, setF] = useState(lireBrouillon);
   const [erreurs, setErreurs] = useState({});
@@ -123,13 +133,17 @@ function Formulaire({ donnees }) {
 
   return (
     <form class="formulaire offrir" onSubmit={envoyer} noValidate>
-      <p class="etiquette-cadeau">Carte cadeau</p>
-      <h1>Offrir le pèlerinage</h1>
-      <p>
-        Offrez à un proche trois jours de marche et de prière, les 7, 8 et 9 mai 2027, de Scherwiller à Colmar. Vous payez sa place
-        maintenant ; vous recevez aussitôt une carte cadeau avec un code, à imprimer ou à transférer. La personne s’inscrit ensuite
-        elle-même avec ce code, sans rien payer.
-      </p>
+      {intro && (
+        <>
+          <p class="etiquette-cadeau">Carte cadeau</p>
+          <h1>Offrir le pèlerinage</h1>
+          <p>
+            Offrez à un proche trois jours de marche et de prière, les 7, 8 et 9 mai 2027, de Scherwiller à Colmar. Vous payez sa place
+            maintenant ; vous recevez aussitôt une carte cadeau avec un code, à imprimer ou à transférer. La personne s’inscrit ensuite
+            elle-même avec ce code, sans rien payer.
+          </p>
+        </>
+      )}
       {promo && (
         <p class="promo-bandeau">
           <strong>{promo.nom || 'Tarif réduit'}</strong> jusqu’au {jourCadeauLong(promo.fin)} inclus.

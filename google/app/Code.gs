@@ -438,7 +438,9 @@ function inscrireAvecCadeaux_(d, config, questions, personnes, payeur, emailPaye
 // La personne qui offre paie une place sur HelloAsso, au prix du jour. Elle reçoit une carte avec un code ;
 // le bénéficiaire s'inscrit avec ce code, sans payer. Documents : cadeaux/{ref} (admins seulement)
 // et codesCadeau/{code} → { ref } (script seulement).
-const ADRESSE_CARTE = ADRESSE_APP + '/offrir/carte?ref=';
+// Page « Offrir le pèlerinage » du site : retour du paiement et carte à imprimer.
+const ADRESSE_OFFRIR = 'https://himmelsweg.fr/offrir/';
+const ADRESSE_CARTE = ADRESSE_OFFRIR + 'carte/?ref=';
 const LETTRES_CODE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 function nouveauCodeCadeau_() {
@@ -503,9 +505,9 @@ function paiementCadeau_(ref, cadeau) {
     totalAmount: cadeau.montant,
     initialAmount: cadeau.montant,
     itemName: ('Pèlerinage Himmelsweg 2027 : place offerte (' + cadeau.tarifNom + ')').slice(0, 250),
-    backUrl: `${ADRESSE_APP}/offrir/carte?ref=${ref}`,
-    errorUrl: `${ADRESSE_APP}/offrir/carte?ref=${ref}&erreur=1`,
-    returnUrl: `${ADRESSE_APP}/offrir/carte?ref=${ref}&retour=1`,
+    backUrl: ADRESSE_CARTE + ref,
+    errorUrl: ADRESSE_CARTE + ref + '&erreur=1',
+    returnUrl: ADRESSE_CARTE + ref + '&retour=1',
     containsDonation: false,
     payer: { firstName: cadeau.de.prenom, lastName: cadeau.de.nom, email: cadeau.de.email },
     metadata: { ref, cadeau: true },

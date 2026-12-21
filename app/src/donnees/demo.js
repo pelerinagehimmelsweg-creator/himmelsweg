@@ -414,7 +414,7 @@ export function creerDemo() {
       const code = codeCadeauPropre(Math.random().toString(36).slice(2, 6) + Date.now().toString(36).slice(-4));
       etat.cadeaux.push({ id: ref, cree: new Date().toISOString(), statut: 'en_attente', montant, tarif: t.id, tarifNom: t.nom, code, de: { ...de, email: de.email.trim().toLowerCase() }, pour, mot: mot.trim(), envoi: envoi ? { ...envoi, fait: false } : null, carteEnvoyee: false });
       sauver();
-      return { ref, redirectUrl: `/offrir/demo-paiement?demo&ref=${ref}` };
+      return { ref, redirectUrl: `/offrir/demo-paiement/?demo&ref=${ref}` };
     },
     async etatCadeau(ref) {
       const c = etat.cadeaux.find((x) => x.id === ref);
@@ -424,7 +424,7 @@ export function creerDemo() {
     },
     async payerCadeau(ref) {
       const e = await this.etatCadeau(ref);
-      return e.statut === 'en_attente' ? { ...e, redirectUrl: `/offrir/demo-paiement?demo&ref=${ref}` } : e;
+      return e.statut === 'en_attente' ? { ...e, redirectUrl: `/offrir/demo-paiement/?demo&ref=${ref}` } : e;
     },
     async verifierCodeCadeau(texte) {
       await new Promise((r) => setTimeout(r, 300));
