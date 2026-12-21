@@ -6,7 +6,7 @@ position_banniere: center 30%
 ---
 Pour Noël, une fête ou simplement pour faire découvrir le chemin du Ciel : offrez à un proche trois jours de marche et de prière, de Scherwiller à Colmar, les 7, 8 et 9 mai 2027.
 
-**[Offrir le pèlerinage →](https://app.himmelsweg.fr/offrir)**
+**[Remplir le formulaire ↓](#formulaire)**
 
 ### Comment ça marche ?
 

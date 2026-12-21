@@ -1,0 +1,15 @@
+---
+// Carte cadeau (retour du paiement HelloAsso, lien de l'e-mail) ou paiement simulé en démo : voir components/Offrir.jsx.
+import Base from '../../layouts/Base.astro';
+import Offrir from '../../components/Offrir.jsx';
+import '../../styles/offrir.css';
+---
+<Base titre="Carte cadeau" description="Votre carte cadeau pour le pèlerinage Himmelsweg.">
+  <meta slot="tete" name="robots" content="noindex" />
+  <section class="section offrir-page">
+    <div class="conteneur etroit">
+      <Offrir client:only="preact" />
+      <noscript><p class="centre">Cette page a besoin de JavaScript pour afficher votre carte.</p></noscript>
+    </div>
+  </section>
+</Base>

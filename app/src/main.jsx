@@ -10,6 +10,8 @@ import './styles.css';
 // app.himmelsweg.fr/inscription et /offrir (carte cadeau) : pages publiques, sans connexion.
 const publique = location.pathname.startsWith('/inscription');
 const offrir = location.pathname.startsWith('/offrir');
+// « Offrir le pèlerinage » se fait sur le site : l'app n'en garde que la démo (?demo).
+if (offrir && !new URLSearchParams(location.search).has('demo')) location.replace('https://himmelsweg.fr' + location.pathname + location.search);
 
 chargerDonnees().then((donnees) =>
   render(

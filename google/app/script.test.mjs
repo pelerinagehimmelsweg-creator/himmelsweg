@@ -1286,7 +1286,7 @@ test('carte cadeau : payée au prix du jour, code envoyé à la personne qui off
   const r = s.appeler({ ...CADEAU, envoi: { email: 'Lea@Exemple.fr', jour: '2026-12-25' } });
   assert.match(r.redirectUrl, /helloasso/);
   assert.equal(s.intentions[0].corps.totalAmount, 3500); // tarif de Noël du jeune
-  assert.equal(s.intentions[0].corps.returnUrl, `https://app.himmelsweg.fr/offrir/carte?ref=${r.ref}&retour=1`);
+  assert.equal(s.intentions[0].corps.returnUrl, `https://himmelsweg.fr/offrir/carte/?ref=${r.ref}&retour=1`);
   const avant = s.appeler({ action: 'cadeauEtat', ref: r.ref });
   assert.equal(avant.statut, 'en_attente');
   assert.equal(avant.code, undefined); // pas de code avant le paiement
