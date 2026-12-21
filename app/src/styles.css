@@ -650,3 +650,38 @@ label.formulaire textarea { display: block; width: 100%; margin-top: .25rem; pad
 .repartition { display: grid; gap: .3rem; margin: .6rem 0; }
 .repartition-apercu { padding: .7rem; border: 1px dashed #cfc5ad; border-radius: 8px; }
 .repartition-apercu li > span { display: grid; gap: .15rem; }
+
+/* Carte cadeau « Offrir le pèlerinage » */
+.etiquette-cadeau { margin: 0 0 .2rem; font-family: var(--titre); font-size: .85rem; letter-spacing: .2em; text-transform: uppercase; color: var(--rouge); }
+.carte-cadeau { display: grid; grid-template-columns: 2fr 3fr; background: #fbf7f2; border: 1px solid var(--creme-fonce); border-radius: 14px; overflow: hidden; margin: 0 0 1rem; box-shadow: 0 6px 24px rgba(35, 28, 24, .08); }
+.cc-photo { background-size: cover; background-position: center 30%; min-height: 260px; border-right: 5px solid var(--rouge); }
+.cc-texte { padding: 1.4rem 1.2rem 1.3rem; text-align: center; font-family: Georgia, 'Times New Roman', serif; }
+.cc-texte p { margin: 0; }
+.cc-etiquette { font-family: var(--titre); letter-spacing: .25em; font-size: .78rem; color: var(--rouge); }
+.cc-titre { font-family: var(--titre); font-weight: 700; color: var(--rouge-fonce); font-size: 1.55rem; line-height: 1.2; margin: .35rem 0 .2rem !important; }
+.cc-phrase { font-size: 1.15rem; margin-bottom: .6rem !important; }
+.cc-dates { color: var(--gris); font-size: .95rem; }
+.cc-mot { font-style: italic; margin-top: .8rem !important; white-space: pre-line; }
+.cc-de { margin-top: .4rem !important; }
+.cc-code { display: inline-block; margin: 1rem 0 .35rem !important; padding: .45rem 1rem; border: 2px solid var(--rouge); border-radius: 10px; font-family: 'Courier New', monospace; font-weight: 700; font-size: 1.3rem; letter-spacing: .12em; color: var(--rouge); }
+.cc-mode { color: var(--gris); font-size: .9rem; }
+.cc-actions { margin-bottom: 1rem; }
+.cc-lien { font-family: 'Courier New', monospace; font-size: .85rem; word-break: break-all; background: var(--creme); padding: .4rem .6rem; border-radius: 8px; }
+@media (max-width: 560px) {
+  .carte-cadeau { grid-template-columns: 1fr; }
+  .cc-photo { min-height: 220px; background-position: center 62%; border-right: 0; border-bottom: 5px solid var(--rouge); }
+}
+@media print {
+  .entete, .ne-pas-imprimer, .badge-demo { display: none !important; }
+  body, .page { background: #fff; padding: 0; }
+  .carte-cadeau { box-shadow: none; grid-template-columns: 2fr 3fr; break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .cc-photo { min-height: 9cm; border-right: 5px solid var(--rouge); border-bottom: 0; }
+}
+
+/* Code cadeau dans l'inscription */
+.code-cadeau { display: flex; gap: .5rem; flex-wrap: wrap; }
+.code-cadeau input { flex: 1; min-width: 12rem; font-family: 'Courier New', monospace; letter-spacing: .08em; text-transform: uppercase; }
+.place-offerte { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .6rem .8rem; border: 2px solid var(--vert); border-radius: 10px; background: #eef6ef; }
+.place-offerte strong { color: var(--vert); }
+.cadeaux-admin li { padding: .6rem 0; border-bottom: 1px solid var(--creme-fonce); list-style: none; }
+.cadeaux-admin ul { padding: 0; margin: 0; }

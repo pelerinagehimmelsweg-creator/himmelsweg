@@ -16,6 +16,7 @@ import { AdminRecommandations } from './ecrans/recommandations.jsx';
 import { AdminOrganisation } from './ecrans/organisation.jsx';
 import { EnvoiNotification, Equipe, voitEquipe } from './ecrans/equipe.jsx';
 import { EnvoiEmail } from './ecrans/email.jsx';
+import { AdminCadeaux } from './ecrans/cadeaux.jsx';
 import { Moi, ModifierMesReponses } from './ecrans/moi.jsx';
 import { AdminInviter, AdminResponsables } from './ecrans/responsables.jsx';
 import { AdminMessages, AdminReglages, AdminTableau, BoutonEspace, ONGLETS_ADMIN, espaceMemorise, memoriserEspace, ongletAdminDe } from './ecrans/espace-admin.jsx';
@@ -144,6 +145,8 @@ export function App({ donnees }) {
         <EnvoiNotification donnees={donnees} session={vue} />
       ) : sous === 'inscriptions' ? (
         <AdminInscriptions donnees={donnees} />
+      ) : sous === 'cadeaux' ? (
+        <AdminCadeaux donnees={donnees} />
       ) : sous === 'messages' ? (
         <AdminMessages />
       ) : sous === 'reglages' ? (

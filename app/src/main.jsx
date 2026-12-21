@@ -4,14 +4,16 @@ import { render } from 'preact';
 import { App } from './app.jsx';
 import { chargerDonnees } from './donnees/index.js';
 import { Inscription } from './ecrans/inscription.jsx';
+import { Offrir } from './ecrans/offrir.jsx';
 import './styles.css';
 
-// app.himmelsweg.fr/inscription : formulaire public, sans connexion.
+// app.himmelsweg.fr/inscription et /offrir (carte cadeau) : pages publiques, sans connexion.
 const publique = location.pathname.startsWith('/inscription');
+const offrir = location.pathname.startsWith('/offrir');
 
 chargerDonnees().then((donnees) =>
   render(
-    publique ? <Inscription donnees={donnees} /> : <App donnees={donnees} />,
+    publique ? <Inscription donnees={donnees} /> : offrir ? <Offrir donnees={donnees} /> : <App donnees={donnees} />,
     document.getElementById('app'),
   ),
 );
