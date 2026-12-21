@@ -16,6 +16,7 @@ const EMAIL_BOUTONS = [
   ['perso', ''],
   ['inscrire', 'Je m’inscris'],
   ['inviter', 'Inviter des amis'],
+  ['offrir', 'Offrir le pèlerinage'],
   ['don', 'Faire un don'],
   ['boutique', 'La boutique'],
   ['site', 'Découvrir le site'],
@@ -24,6 +25,7 @@ const EMAIL_BOUTONS = [
 const EMAIL_LIENS = {
   inscrire: 'https://himmelsweg.fr/inscription/',
   inviter: 'https://himmelsweg.fr/inviter/',
+  offrir: 'https://himmelsweg.fr/offrir/',
   don: 'https://www.helloasso.com/associations/association-pour-le-culte-catholique-traditionnel-en-alsace/formulaires/5',
   boutique: 'https://www.helloasso.com/associations/association-pour-le-culte-catholique-traditionnel-en-alsace/boutiques/boutique-himmelsweg',
   site: 'https://himmelsweg.fr/',

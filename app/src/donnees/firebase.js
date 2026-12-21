@@ -240,6 +240,11 @@ export function creerFirebase(config, urlScript, cleVapid) {
     inscrire: (demande) => script('inscription', demande),
     etatInscription: (ref) => script('verifier', { ref }),
     payerInscription: (ref) => script('payer', { ref }),
+    // Carte cadeau « Offrir le pèlerinage »
+    offrir: (demande) => script('cadeau', demande),
+    etatCadeau: (ref) => script('cadeauEtat', { ref }),
+    payerCadeau: (ref) => script('cadeauPayer', { ref }),
+    verifierCodeCadeau: (code) => script('cadeauCode', { code }),
 
     // Outils des équipes (les droits sont vérifiés par firebase/firestore.rules)
     ecouterConfigApp: (cb) =>
@@ -432,6 +437,12 @@ export function creerFirebase(config, urlScript, cleVapid) {
     },
 
     ecouterDossiers: (cb) => liste(collection(db, 'dossiers'), cb),
+    ecouterCadeaux: (cb) =>
+      liste(collection(db, 'cadeaux'), (l) => {
+        const iso = (v) => v?.toDate?.().toISOString() ?? (v ? String(v) : '');
+        cb(l.map((c) => ({ ...c, cree: iso(c.cree), payeLe: iso(c.payeLe), utilise: c.utilise ? { ...c.utilise, le: iso(c.utilise.le) } : null })).sort((a, b) => b.cree.localeCompare(a.cree)));
+      }),
+    adminCadeau: async (ref, op, plus = {}) => script('cadeauAdmin', { idToken: await auth.currentUser.getIdToken(), ref, op, ...plus }),
     // Chèque, espèces… : le script Google enverra les liens dans les 15 minutes.
     async validerDossier(ref, mode) {
       const lot = writeBatch(db);

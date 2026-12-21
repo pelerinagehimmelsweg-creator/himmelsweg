@@ -6,7 +6,8 @@ import { droits, estChoriste, sansRolesDeChapitre } from './modele.js';
 import { destinatairesEmail } from './emails.js';
 import { REPERES_EXEMPLE, TRACES_EXEMPLE } from './carte.js';
 import { PARCOURS_DEPART, REPAS_CONFIG_DEPART, compterRegimes, texteAlerte } from './equipes.js';
-import { CONFIG_DEPART, QUESTIONS_DEPART, erreursPersonne, prixTarif, totalPanier, versFiche } from './questionnaire.js';
+import { CONFIG_DEPART, QUESTIONS_DEPART, codeCadeauPropre, erreursPersonne, jourParis, prixTarif, totalPanier, versFiche } from './questionnaire.js';
+import { jourCadeauValide } from './cadeau.js';
 import { personnaliser } from './notifications.js';
 import { emailsResponsables, peutChangerResponsables } from './responsables.js';
 
@@ -72,6 +73,11 @@ function lireEtat() {
     responsables: {},
     admins: [{ id: 'secretariat@exemple.fr', nom: 'Secrétariat', par: '', le: '2026-11-26T10:00:00Z' }],
     invitations: [],
+    cadeaux: [
+      { id: 'c-ex1', cree: '2026-12-20T18:04:00Z', statut: 'paye', payeLe: '2026-12-20T18:06:00Z', montant: 5500, tarif: 'adulte', tarifNom: 'Adulte', code: 'HIMM-7K3Q-M9PX', de: { prenom: 'Bernadette', nom: 'Muller', email: 'bernadette@exemple.fr' }, pour: { prenom: 'Claire', groupe: 'F' }, mot: 'Joyeux Noël ! Trois jours pour marcher ensemble vers le Ciel.', envoi: { email: 'claire@exemple.fr', jour: '2026-12-25', fait: false }, carteEnvoyee: true },
+      { id: 'c-ex2', cree: '2026-12-19T09:12:00Z', statut: 'paye', payeLe: '2026-12-19T09:15:00Z', montant: 3500, tarif: 'jeune', tarifNom: 'Jeune (15 à 17 ans)', code: 'HIMM-R4TW-2HNC', de: { prenom: 'Jean', nom: 'Schmitt', email: 'jean@exemple.fr' }, pour: { prenom: 'Louis', groupe: 'H' }, mot: '', envoi: null, carteEnvoyee: true, utilise: { membre: 'i-louis', dossier: 'd-x', le: '2026-12-20T11:00:00Z', nom: 'Louis Schmitt' } },
+      { id: 'c-ex3', cree: '2026-12-21T08:40:00Z', statut: 'en_attente', montant: 7000, tarif: 'soutien', tarifNom: 'Tarif de soutien', code: 'HIMM-W8KD-PQ3M', de: { prenom: 'Odile', nom: 'Weber', email: 'odile@exemple.fr' }, pour: { prenom: 'Marc', groupe: 'H' }, mot: '', envoi: null, carteEnvoyee: false },
+    ],
     recommandations: [
       { id: 'r1', de: 'Paul', email: 'paul@exemple.fr', entreprise: 'Boulangerie Muller', mot: 'Vous aimez notre région et ses traditions, je pense que ce projet vous plaira.', date: '2026-11-27T18:12:00Z' },
       { id: 'r2', de: 'Claire', email: 'claire@exemple.fr', entreprise: 'Garage Schmitt', mot: '', date: '2026-11-26T09:40:00Z' },
@@ -82,6 +88,7 @@ function lireEtat() {
 
 export function creerDemo() {
   let etat = lireEtat();
+  etat.cadeaux ??= [];
   const abonnes = new Set();
   const sauver = () => {
     try {
@@ -314,6 +321,15 @@ export function creerDemo() {
     async inscrire({ personnes, payeur, don, reglement, invite }) {
       await new Promise((r) => setTimeout(r, 400));
       if (!etat.config.ouverte) throw new Error('Les inscriptions sont fermées pour le moment.');
+      const cadeaux = {};
+      for (const p of personnes) {
+        if (!p.cadeau) continue;
+        const v = await this.verifierCodeCadeau(p.cadeau);
+        if (cadeaux[v.code]) throw new Error('Un même code cadeau ne sert qu’à une seule personne.');
+        cadeaux[v.code] = etat.cadeaux.find((x) => x.code === v.code);
+        p.cadeau = v.code;
+        p.tarif = v.tarif;
+      }
       if (reglement !== true) throw new Error('Le règlement doit être accepté.');
       if (personnes.some((p) => Object.keys(erreursPersonne(etat.questions, p, etat.config.tarifs)).length)) {
         throw new Error('Certaines réponses sont incomplètes.');
@@ -335,12 +351,14 @@ export function creerDemo() {
           inscritLe: new Date().toISOString().slice(0, 10),
           statut: 'en_attente',
           tarif: p.tarif,
-          prix: prixTarif(etat.config.tarifs.find((t) => t.id === p.tarif), etat.config.promo),
+          prix: p.cadeau ? cadeaux[p.cadeau].montant : prixTarif(etat.config.tarifs.find((t) => t.id === p.tarif), etat.config.promo),
           dossier: ref,
+          ...(p.cadeau ? { cadeau: p.cadeau } : {}),
           ...(etat.membres.some((m) => m.id === invite) ? { invitePar: invite } : {}),
         });
         etat.prive[id] = prive;
         etat.liens[`demo-${id}`] = id;
+        if (p.cadeau) cadeaux[p.cadeau].utilise = { membre: id, dossier: ref, le: new Date().toISOString(), nom: `${membre.prenom} ${membre.nom}` };
         ids.push(id);
         noms.push(`${membre.prenom} ${membre.nom}`);
       });
@@ -360,6 +378,10 @@ export function creerDemo() {
       const cleEspace = `demo-${ref}`;
       etat.liens[cleEspace] = { dossier: ref };
       sauver();
+      if (total === 0 && personnes.every((p) => p.cadeau)) {
+        regler(ref, 'paye');
+        return { ref, offert: true, cleEspace };
+      }
       if (total === 0) return { ref, gratuit: true, aValider: true, cleEspace };
       return { ref, redirectUrl: `/inscription/demo-paiement?demo&ref=${ref}`, cleEspace };
     },
@@ -371,7 +393,59 @@ export function creerDemo() {
       return e.statut === 'en_attente' ? { ...e, redirectUrl: `/inscription/demo-paiement?demo&ref=${ref}` } : e;
     },
     async simulerPaiement(ref) {
+      if (ref.startsWith('c-')) {
+        etat.cadeaux = etat.cadeaux.map((c) => (c.id === ref && c.statut === 'en_attente' ? { ...c, statut: 'paye', payeLe: new Date().toISOString(), carteEnvoyee: true } : c));
+        return sauver();
+      }
       regler(ref, 'paye');
+    },
+
+    // Carte cadeau : mêmes contrôles que le script Google, paiement simulé.
+    async offrir({ tarif, pour = {}, de = {}, mot = '', envoi = null }) {
+      await new Promise((r) => setTimeout(r, 300));
+      if (!etat.config.ouverte) throw new Error('Les inscriptions sont fermées pour le moment.');
+      const t = etat.config.tarifs.find((x) => x.id === tarif && x.actif !== false);
+      const montant = prixTarif(t, etat.config.promo);
+      if (!t || !montant) throw new Error('Choisissez la place à offrir.');
+      if (!pour.prenom?.trim() || !['F', 'H'].includes(pour.groupe)) throw new Error('Indiquez le prénom de la personne et le pèlerinage (hommes ou femmes).');
+      if (!de.prenom?.trim() || !de.nom?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(de.email?.trim() ?? '')) throw new Error('Indiquez vos prénom, nom et e-mail.');
+      if (envoi && !jourCadeauValide(envoi.jour, jourParis(Date.now()))) throw new Error('Choisissez un jour d’envoi à venir, avant le pèlerinage.');
+      const ref = `c-${Date.now().toString(36)}`;
+      const code = codeCadeauPropre(Math.random().toString(36).slice(2, 6) + Date.now().toString(36).slice(-4));
+      etat.cadeaux.push({ id: ref, cree: new Date().toISOString(), statut: 'en_attente', montant, tarif: t.id, tarifNom: t.nom, code, de: { ...de, email: de.email.trim().toLowerCase() }, pour, mot: mot.trim(), envoi: envoi ? { ...envoi, fait: false } : null, carteEnvoyee: false });
+      sauver();
+      return { ref, redirectUrl: `/offrir/demo-paiement?demo&ref=${ref}` };
+    },
+    async etatCadeau(ref) {
+      const c = etat.cadeaux.find((x) => x.id === ref);
+      if (!c) throw new Error('Carte cadeau introuvable.');
+      const { code, de, ...reste } = c;
+      return { ...reste, de: { prenom: de.prenom, nom: de.nom }, ...(c.statut !== 'en_attente' ? { code } : {}), utilise: !!c.utilise };
+    },
+    async payerCadeau(ref) {
+      const e = await this.etatCadeau(ref);
+      return e.statut === 'en_attente' ? { ...e, redirectUrl: `/offrir/demo-paiement?demo&ref=${ref}` } : e;
+    },
+    async verifierCodeCadeau(texte) {
+      await new Promise((r) => setTimeout(r, 300));
+      const code = codeCadeauPropre(texte);
+      const c = code && etat.cadeaux.find((x) => x.code === code && x.statut !== 'annule');
+      if (!c) throw new Error('Ce code cadeau n’est pas reconnu. Vérifiez-le (il ressemble à HIMM-7K3Q-M9PX).');
+      if (c.statut !== 'paye') throw new Error('Cette carte cadeau n’est pas encore payée. Réessayez dans quelques minutes.');
+      if (c.utilise) throw new Error('Ce code cadeau a déjà servi à une inscription.');
+      return { code, tarif: c.tarif, tarifNom: c.tarifNom, prenom: c.pour.prenom, groupe: c.pour.groupe, de: c.de.prenom };
+    },
+    ecouterCadeaux: (cb) => ecouter(() => (session()?.estAdmin ? [...etat.cadeaux].sort((a, b) => b.cree.localeCompare(a.cree)) : []), cb),
+    async adminCadeau(ref, op, plus = {}) {
+      exigerAdmin();
+      const c = etat.cadeaux.find((x) => x.id === ref);
+      if (op === 'paye') Object.assign(c, { statut: 'paye', payeLe: new Date().toISOString(), payeA: 'main', carteEnvoyee: true });
+      else if (op === 'annuler') {
+        if (c.utilise) throw new Error('Ce code a déjà servi à une inscription.');
+        c.statut = 'annule';
+      }
+      sauver();
+      return { ok: true, a: op === 'renvoyer' ? (plus.a === 'beneficiaire' ? plus.email || c.envoi?.email : c.de.email) : undefined };
     },
 
     // Outils des équipes

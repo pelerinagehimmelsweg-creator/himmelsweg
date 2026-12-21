@@ -1275,3 +1275,98 @@ test('e-mail groupé : l’essai part seulement à l’admin, avec son prénom e
   assert.equal([...s.docs.keys()].filter((k) => k.startsWith('emailsGroupes/')).length, 0);
   assert.match(s.appeler({ ...EMAIL, action: 'emailEssai', idToken: 'jeton-pel1' }).erreur, /administrateurs/);
 });
+
+const CADEAU = { action: 'cadeau', tarif: 'jeune', pour: { prenom: 'Léa', groupe: 'F' }, de: { prenom: 'Anne', nom: 'Ott', email: 'Anne@Exemple.fr' }, mot: 'Joyeux Noël, ma chérie !' };
+const LEA = { ...MINEURE, tarif: '', reponses: { ...MINEURE.reponses, prenom: 'Léa', dateNaissance: '1990-01-01', email: 'lea@exemple.fr' } };
+
+test('carte cadeau : payée au prix du jour, code envoyé à la personne qui offre, puis au bénéficiaire le jour choisi à 8 h', () => {
+  let paye = false;
+  let t = Date.parse('2026-12-21T10:00:00Z');
+  const s = charger({ base: BASE_DEPART, paye: () => paye, maintenant: () => t });
+  const r = s.appeler({ ...CADEAU, envoi: { email: 'Lea@Exemple.fr', jour: '2026-12-25' } });
+  assert.match(r.redirectUrl, /helloasso/);
+  assert.equal(s.intentions[0].corps.totalAmount, 3500); // tarif de Noël du jeune
+  assert.equal(s.intentions[0].corps.returnUrl, `https://app.himmelsweg.fr/offrir/carte?ref=${r.ref}&retour=1`);
+  const avant = s.appeler({ action: 'cadeauEtat', ref: r.ref });
+  assert.equal(avant.statut, 'en_attente');
+  assert.equal(avant.code, undefined); // pas de code avant le paiement
+  assert.match(s.appeler({ action: 'cadeauCode', code: s.lire(`cadeaux/${r.ref}`).code }).erreur ?? '', /pas encore payée/);
+
+  paye = true;
+  const apres = s.appeler({ action: 'cadeauEtat', ref: r.ref });
+  assert.equal(apres.statut, 'paye');
+  assert.match(apres.code, /^HIMM-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  assert.equal(s.emails.length, 1);
+  assert.equal(s.emails[0][0], 'anne@exemple.fr');
+  assert.match(s.emails[0][3].htmlBody, new RegExp(apres.code));
+  assert.match(s.emails[0][3].htmlBody, /Pour vous, Léa/);
+
+  s.suivre();
+  assert.equal(s.emails.length, 1); // pas avant le 25 à 8 h (heure de Paris)
+  t = Date.parse('2026-12-25T06:59:00Z');
+  s.suivre();
+  assert.equal(s.emails.length, 1);
+  t = Date.parse('2026-12-25T07:00:00Z');
+  s.suivre();
+  s.suivre();
+  assert.equal(s.emails.length, 2); // une seule fois
+  assert.equal(s.emails[1][0], 'lea@exemple.fr');
+  assert.match(s.emails[1][1], /Anne vous offre/);
+  assert.match(s.emails[1][3].htmlBody, /inscription\?cadeau=HIMM-/);
+});
+
+test('carte cadeau : le bénéficiaire s’inscrit sans payer, confirmé tout de suite ; le code ne sert qu’une fois', () => {
+  const s = charger({ base: BASE_DEPART, paye: () => true, maintenant: () => Date.parse('2027-01-10T10:00:00Z') });
+  // Offerte avant la fin du tarif de Noël… non : ici le 10 janvier, prix normal de l'adulte.
+  const r = s.appeler({ ...CADEAU, tarif: 'adulte' });
+  assert.equal(s.intentions[0].corps.totalAmount, 6000);
+  const { code } = s.appeler({ action: 'cadeauEtat', ref: r.ref });
+  const v = s.appeler({ action: 'cadeauCode', code: code.toLowerCase().replace(/-/g, ' ') });
+  assert.deepEqual([v.tarif, v.prenom, v.groupe], ['adulte', 'Léa', 'F']);
+
+  const emailsAvant = s.emails.length;
+  const i = s.appeler({ action: 'inscription', personnes: [{ ...LEA, cadeau: code }], payeur: { prenom: 'Léa', nom: 'Ott', email: 'lea@exemple.fr' }, reglement: true });
+  assert.equal(i.offert, true);
+  assert.equal(s.intentions.length, 1); // pas de nouveau paiement
+  const dossier = s.lire(`dossiers/${i.ref}`);
+  assert.equal(dossier.statut, 'paye');
+  assert.equal(dossier.montant, 0);
+  const lea = s.lire(`membres/${dossier.membres[0]}`);
+  assert.deepEqual([lea.statut, lea.tarif, lea.prix, lea.cadeau], ['inscrit', 'adulte', 6000, code]);
+  assert.equal(s.emails.length, emailsAvant + 1); // son lien personnel
+  assert.equal(s.lire(`cadeaux/${r.ref}`).utilise.membre, dossier.membres[0]);
+
+  assert.match(s.appeler({ action: 'inscription', personnes: [{ ...LEA, cadeau: code }], payeur: PAYEUR, reglement: true }).erreur ?? '', /déjà servi/);
+  assert.match(s.appeler({ action: 'cadeauCode', code: 'HIMM-AAAA-AAAA' }).erreur ?? '', /pas reconnu/);
+});
+
+test('carte cadeau : avec une autre personne payante, seule celle-ci est payée sur HelloAsso', () => {
+  const s = charger({ base: BASE_DEPART, paye: () => true, maintenant: () => Date.parse('2026-12-21T10:00:00Z') });
+  const r = s.appeler(CADEAU);
+  const { code } = s.appeler({ action: 'cadeauEtat', ref: r.ref });
+  const i = s.appeler({ action: 'inscription', personnes: [ADULTE, { ...LEA, cadeau: code, tarif: 'soutien' }], payeur: PAYEUR, reglement: true });
+  assert.equal(s.intentions[1].corps.totalAmount, 5500);
+  const d = s.lire(`dossiers/${i.ref}`);
+  assert.equal(d.statut, 'en_attente');
+  assert.equal(s.lire(`membres/${d.membres[1]}`).tarif, 'jeune'); // le tarif est celui de la carte, pas celui envoyé
+});
+
+test('carte cadeau : refus sans place payante, sans prénom, ou date d’envoi passée', () => {
+  const s = charger({ base: BASE_DEPART, maintenant: () => Date.parse('2026-12-21T10:00:00Z') });
+  assert.match(s.appeler({ ...CADEAU, tarif: 'religieux' }).erreur ?? '', /place à offrir/);
+  assert.match(s.appeler({ ...CADEAU, pour: { prenom: '', groupe: 'F' } }).erreur ?? '', /prénom/);
+  assert.match(s.appeler({ ...CADEAU, envoi: { email: 'lea@exemple.fr', jour: '2026-12-20' } }).erreur ?? '', /jour d’envoi/);
+});
+
+test('carte cadeau : les admins renvoient la carte, confirment un chèque ou annulent', () => {
+  const s = charger({ base: { ...BASE_DEPART, 'admins/secretariat@exemple.fr': { nom: 'Secrétariat' } }, sessions: { 'jeton-admin': { localId: 'a1', email: 'secretariat@exemple.fr', emailVerified: true } }, maintenant: () => Date.parse('2026-12-21T10:00:00Z') });
+  const r = s.appeler(CADEAU);
+  assert.match(s.appeler({ action: 'cadeauAdmin', idToken: 'autre', ref: r.ref, op: 'paye' }).erreur ?? '', /Session/);
+  s.appeler({ action: 'cadeauAdmin', idToken: 'jeton-admin', ref: r.ref, op: 'paye' });
+  assert.equal(s.lire(`cadeaux/${r.ref}`).statut, 'paye');
+  assert.equal(s.emails.length, 1);
+  s.appeler({ action: 'cadeauAdmin', idToken: 'jeton-admin', ref: r.ref, op: 'renvoyer', a: 'beneficiaire', email: 'lea@exemple.fr' });
+  assert.equal(s.emails[1][0], 'lea@exemple.fr');
+  s.appeler({ action: 'cadeauAdmin', idToken: 'jeton-admin', ref: r.ref, op: 'annuler' });
+  assert.match(s.appeler({ action: 'cadeauCode', code: s.lire(`cadeaux/${r.ref}`).code }).erreur ?? '', /pas reconnu/);
+});

@@ -1,13 +1,15 @@
 // Recopie dans Code.gs les « noyaux » partagés avec l'app, pour que le script Google applique exactement
 // les mêmes règles :
 //  - le questionnaire (app/src/donnees/questionnaire.js), pour vérifier les inscriptions ;
-//  - l'e-mail groupé des admins (app/src/donnees/emails.js), destinataires et contenu.
+//  - l'e-mail groupé des admins (app/src/donnees/emails.js), destinataires et contenu ;
+//  - la carte cadeau (app/src/donnees/cadeau.js), son e-mail et sa date d'envoi.
 // Lancer depuis la racine du dépôt : node google/app/copier-noyau.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 
 export const NOYAUX = [
   { debut: '// ---- NOYAU DÉBUT ----', fin: '// ---- NOYAU FIN ----', source: new URL('../../app/src/donnees/questionnaire.js', import.meta.url) },
   { debut: '// ---- E-MAILS DÉBUT ----', fin: '// ---- E-MAILS FIN ----', source: new URL('../../app/src/donnees/emails.js', import.meta.url) },
+  { debut: '// ---- CADEAU DÉBUT ----', fin: '// ---- CADEAU FIN ----', source: new URL('../../app/src/donnees/cadeau.js', import.meta.url) },
 ];
 const cible = new URL('./Code.gs', import.meta.url);
 

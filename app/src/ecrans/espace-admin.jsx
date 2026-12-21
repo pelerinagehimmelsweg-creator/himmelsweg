@@ -113,6 +113,7 @@ export function AdminTableau({ donnees, session }) {
       <h2>Inscriptions</h2>
       <div class="tuiles">
         <Tuile href="#/admin/inscriptions" titre="Inscriptions et paiements" texte="Dossiers, relances, chèques et espèces" compte={attente} />
+        <Tuile href="#/admin/cadeaux" titre="Cartes cadeaux" texte="Places offertes, codes, envois" />
         <Tuile href="#/admin/organisation" titre="Chapitres et équipes" texte="Répartir les pèlerins, valider les chefs" />
         <Tuile href="#/equipe" titre="Outils des équipes" texte="Repas, logistique, parcours, discussions" />
       </div>

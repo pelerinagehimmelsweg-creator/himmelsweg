@@ -84,7 +84,8 @@ function erreursPersonne(questions, personne, tarifs) {
   if (a !== null && (a < AGE_MINIMUM || a > 110)) {
     err.dateNaissance = a < AGE_MINIMUM ? 'Moins de ' + AGE_MINIMUM + ' ans : merci de contacter le secrétariat avant l’inscription.' : 'Date incorrecte.';
   }
-  if (tarifs) {
+  // Place offerte par une carte cadeau : le tarif est celui de la carte (vérifiée par le script), quel que soit l'âge.
+  if (tarifs && !personne.cadeau) {
     const t = (tarifs || []).filter((x) => x.id === personne.tarif && x.actif !== false)[0];
     if (!t) err.tarif = 'Choisissez un tarif.';
     else if (a !== null && tarifsPour([t], a).length === 0) err.tarif = 'Ce tarif ne correspond pas à l’âge indiqué.';
@@ -122,6 +123,8 @@ function prixTarif(t, promo, maintenant) {
 /** Total du panier, en centimes (le don est en centimes). Le prix de chaque place dépend du jour (promotion). */
 function totalPanier(personnes, tarifs, don, promo, maintenant) {
   const places = personnes.reduce((s, p) => {
+    // Place déjà payée par la personne qui a offert la carte cadeau.
+    if (p.cadeau) return s;
     const t = (tarifs || []).filter((x) => x.id === p.tarif)[0];
     return s + prixTarif(t, promo, maintenant);
   }, 0);
@@ -148,9 +151,15 @@ function versFiche(questions, groupe, reponses) {
   membre.volontaireChef = membre.reponses.volontaireChef === 'Oui';
   return { membre, prive };
 }
+/** Code de carte cadeau tapé à la main (« himm 7k3q-m9px ») → « HIMM-7K3Q-M9PX », ou '' s'il est mal formé. */
+function codeCadeauPropre(texte) {
+  const c = String(texte || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^HIMM/, '');
+  return /^[A-Z0-9]{8}$/.test(c) ? 'HIMM-' + c.slice(0, 4) + '-' + c.slice(4) : '';
+}
+
 // ---- NOYAU FIN ----
 
-export { AGE_MINIMUM, CHAMPS_FICHE, ageAu, erreursPersonne, estVide, estVisible, jourParis, prixTarif, promoEnCours, questionsTriees, tarifsPour, totalPanier, versFiche };
+export { AGE_MINIMUM, CHAMPS_FICHE, ageAu, codeCadeauPropre, erreursPersonne, estVide, estVisible, jourParis, prixTarif, promoEnCours, questionsTriees, tarifsPour, totalPanier, versFiche };
 
 export const ageDe = (reponses) => ageAu(reponses?.dateNaissance);
 

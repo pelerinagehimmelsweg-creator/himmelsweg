@@ -14,6 +14,7 @@
  *  7. il recopie toutes les 15 minutes inscrits, chapitres, équipes et paiements dans un Google Sheets privé du Drive
  *     (dossier « Himmelsweg – inscriptions »).
  *  8. il envoie les e-mails groupés écrits par les admins (onglet Messages), en respectant la limite de Gmail (le reste part tout seul plus tard).
+ *  9. il vend les cartes cadeaux « Offrir le pèlerinage » (paiement HelloAsso, code, e-mail de la carte).
  *
  * Réglages : Paramètres du projet → Propriétés du script (jamais dans le code ni dans un chat).
  *   HELLOASSO_CLIENT_ID, HELLOASSO_CLIENT_SECRET : clé API HelloAsso
@@ -79,6 +80,11 @@ function doPost(e) {
     if (demande.action === 'lienApp') return json_(lienApp_(demande));
     if (demande.action === 'inscription') return json_(inscrire_(demande));
     if (demande.action === 'payer') return json_(payer_(demande.ref));
+    if (demande.action === 'cadeau') return json_(cadeau_(demande));
+    if (demande.action === 'cadeauEtat') return json_(cadeauEtat_(demande.ref));
+    if (demande.action === 'cadeauPayer') return json_(cadeauPayer_(demande.ref));
+    if (demande.action === 'cadeauCode') return json_(cadeauCode_(demande));
+    if (demande.action === 'cadeauAdmin') return json_(cadeauAdmin_(demande));
     if (demande.action === 'verifier') return json_(verifier_(demande.ref));
     if (demande.action === 'notifier') return json_(notifier_(demande));
     if (demande.action === 'site') return json_(site_(demande));
@@ -323,7 +329,28 @@ function inscrire_(d) {
   }
   if (d.reglement !== true) throw refus_('Le règlement doit être accepté.');
   freinerAdresse_(emailPayeur);
-  const erreurs = personnes.map((p) => erreursPersonne(questions, { groupe: p.groupe, tarif: p.tarif, reponses: p.reponses || {} }, config.tarifs));
+  // Places offertes par une carte cadeau : chaque code est vérifié ici (payé, pas encore servi) et fixe le tarif.
+  const verrou = LockService.getScriptLock();
+  const avecCadeau = personnes.some((p) => p.cadeau);
+  if (avecCadeau) verrou.waitLock(20000);
+  try {
+    return inscrireAvecCadeaux_(d, config, questions, personnes, payeur, emailPayeur);
+  } finally {
+    if (avecCadeau) verrou.releaseLock();
+  }
+}
+
+function inscrireAvecCadeaux_(d, config, questions, personnes, payeur, emailPayeur) {
+  const cadeaux = {};
+  personnes.forEach((p) => {
+    if (!p.cadeau) return;
+    const c = cadeauDuCode_(p.cadeau);
+    if (cadeaux[c.code]) throw refus_('Un même code cadeau ne sert qu’à une seule personne.');
+    cadeaux[c.code] = c;
+    p.cadeau = c.code;
+    p.tarif = c.cadeau.tarif;
+  });
+  const erreurs = personnes.map((p) => erreursPersonne(questions, { groupe: p.groupe, tarif: p.tarif, cadeau: p.cadeau, reponses: p.reponses || {} }, config.tarifs));
   if (erreurs.some((e) => Object.keys(e).length)) throw refus_('Certaines réponses sont incomplètes.', erreurs);
 
   // Invitation d'un ami : le lien porte l'identifiant du pèlerin qui invite (compté une fois l'inscription confirmée).
@@ -349,9 +376,13 @@ function inscrire_(d) {
       statut: 'en_attente',
       tarif: p.tarif,
       // Prix payé pour cette place, figé à l'inscription (il ne change pas si le tarif de Noël se termine ensuite).
-      prix: prixTarif((config.tarifs || []).filter((x) => x.id === p.tarif)[0], config.promo, maintenant),
+      prix: p.cadeau ? cadeaux[p.cadeau].cadeau.montant : prixTarif((config.tarifs || []).filter((x) => x.id === p.tarif)[0], config.promo, maintenant),
       dossier: ref,
     });
+    if (p.cadeau) {
+      membre.cadeau = p.cadeau;
+      ecritures.push(ecriture_('cadeaux/' + cadeaux[p.cadeau].ref, { utilise: { membre: id, dossier: ref, le: new Date(), nom: (fiche.membre.prenom + ' ' + fiche.membre.nom).trim() } }, { champs: ['utilise'] }));
+    }
     if (invite) membre.invitePar = invite;
     const cle = nouvelleCle_();
     ids.push(id);
@@ -363,10 +394,12 @@ function inscrire_(d) {
       ecriture_(`membres/${id}/admin/lien`, { cle }),
     );
   });
+  // Toutes les places offertes par des cartes cadeaux (et pas de don) : déjà payées, l'inscription est confirmée tout de suite.
+  const offert = total === 0 && personnes.every((p) => p.cadeau);
   const dossier = {
     cree: new Date(),
     // Gratuit (tarif religieux…) : n'importe qui peut cocher ce tarif, donc un admin confirme avant l'envoi des liens.
-    statut: total === 0 ? 'a_valider' : 'en_attente',
+    statut: offert ? 'paye' : total === 0 ? 'a_valider' : 'en_attente',
     montant: total,
     don,
     payeur: { prenom: String(payeur.prenom).trim(), nom: String(payeur.nom).trim(), email: emailPayeur, tel: String(payeur.tel || '').trim() },
@@ -376,6 +409,8 @@ function inscrire_(d) {
     liensEnvoyes: false,
   };
   if (invite) dossier.invitePar = invite;
+  if (Object.keys(cadeaux).length) dossier.cadeaux = Object.keys(cadeaux);
+  if (offert) dossier.regleLe = new Date();
   // Lien de l'espace pèlerin rendu au navigateur qui inscrit : la page « Merci » y mène dès le paiement reçu
   // (il ne donne accès à rien avant : voir connexionPayeur_).
   const cleEspace = nouvelleCle_();
@@ -384,8 +419,246 @@ function inscrire_(d) {
   ecritures.unshift(ecriture_('dossiers/' + ref, dossier, { existe: false }));
   enregistrer_(ecritures);
 
+  if (offert) {
+    enregistrer_(ids.map((id) => ecriture_('membres/' + id, { statut: 'inscrit' }, { champs: ['statut'] })));
+    try {
+      envoyerLiensDuDossier_(ref);
+    } catch (err) {
+      console.error('Liens de l’inscription offerte ' + ref + ' : ' + err.message + ' (repris au prochain passage).');
+    }
+    return { ref, offert: true, cleEspace };
+  }
   if (total === 0) return { ref, gratuit: true, aValider: true, cleEspace };
   return { ref, redirectUrl: nouveauPaiement_(ref, dossier), cleEspace };
+}
+
+/* ------------------------------------------------------------------ */
+/* 1 bis. Carte cadeau « Offrir le pèlerinage »                        */
+/* ------------------------------------------------------------------ */
+// La personne qui offre paie une place sur HelloAsso, au prix du jour. Elle reçoit une carte avec un code ;
+// le bénéficiaire s'inscrit avec ce code, sans payer. Documents : cadeaux/{ref} (admins seulement)
+// et codesCadeau/{code} → { ref } (script seulement).
+const ADRESSE_CARTE = ADRESSE_APP + '/offrir/carte?ref=';
+const LETTRES_CODE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+function nouveauCodeCadeau_() {
+  for (let essai = 0; essai < 5; essai++) {
+    const octets = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Date.now());
+    let c = '';
+    for (let i = 0; i < 8; i++) c += LETTRES_CODE[(octets[i] + 256) % LETTRES_CODE.length];
+    const code = codeCadeauPropre(c);
+    if (!lireDocument_('codesCadeau/' + code)) return code;
+  }
+  throw new Error('Pas de code cadeau libre.');
+}
+
+/**
+ * d = { tarif, pour: { prenom, groupe: 'F'|'H' }, de: { prenom, nom, email }, mot, envoi: { email, jour } | null, piege }
+ * Le prix vient des tarifs de la base, au jour de l'achat (tarif de Noël compris) : l'app ne choisit rien.
+ */
+function cadeau_(d) {
+  if (d.piege) return { ref: 'ok' };
+  freiner_();
+  const config = lireDocument_('config/inscription');
+  if (!config || !config.ouverte) throw refus_('Les inscriptions sont fermées pour le moment.');
+  const maintenant = Date.now();
+  const t = (config.tarifs || []).filter((x) => x.id === d.tarif && x.actif !== false)[0];
+  const montant = prixTarif(t, config.promo, maintenant);
+  if (!t || !montant) throw refus_('Choisissez la place à offrir.');
+  const de = d.de || {};
+  const email = String(de.email || '').trim().toLowerCase();
+  if (!String(de.prenom || '').trim() || !String(de.nom || '').trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw refus_('Indiquez vos prénom, nom et e-mail.');
+  const pour = d.pour || {};
+  if (!String(pour.prenom || '').trim() || ['F', 'H'].indexOf(pour.groupe) === -1) throw refus_('Indiquez le prénom de la personne et le pèlerinage (hommes ou femmes).');
+  freinerAdresse_(email);
+  let envoi = null;
+  if (d.envoi) {
+    const a = String(d.envoi.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a)) throw refus_('Adresse e-mail du bénéficiaire incorrecte.');
+    if (!jourCadeauValide(d.envoi.jour, jourParis(maintenant))) throw refus_('Choisissez un jour d’envoi à venir, avant le pèlerinage.');
+    envoi = { email: a, jour: d.envoi.jour, fait: false };
+  }
+  const ref = nouvelleCle_();
+  const code = nouveauCodeCadeau_();
+  const cadeau = {
+    cree: new Date(),
+    statut: 'en_attente',
+    montant,
+    tarif: t.id,
+    tarifNom: t.nom,
+    code,
+    de: { prenom: String(de.prenom).trim().slice(0, 40), nom: String(de.nom).trim().slice(0, 60), email },
+    pour: { prenom: String(pour.prenom).trim().slice(0, 40), groupe: pour.groupe },
+    mot: String(d.mot || '').trim().slice(0, CADEAU_MAX_MOT),
+    envoi,
+    carteEnvoyee: false,
+  };
+  enregistrer_([ecriture_('cadeaux/' + ref, cadeau, { existe: false }), ecriture_('codesCadeau/' + code, { ref }, { existe: false })]);
+  return { ref, redirectUrl: paiementCadeau_(ref, cadeau) };
+}
+
+function paiementCadeau_(ref, cadeau) {
+  const org = PropertiesService.getScriptProperties().getProperty('HELLOASSO_ORGANISATION');
+  const corps = {
+    totalAmount: cadeau.montant,
+    initialAmount: cadeau.montant,
+    itemName: ('Pèlerinage Himmelsweg 2027 : place offerte (' + cadeau.tarifNom + ')').slice(0, 250),
+    backUrl: `${ADRESSE_APP}/offrir/carte?ref=${ref}`,
+    errorUrl: `${ADRESSE_APP}/offrir/carte?ref=${ref}&erreur=1`,
+    returnUrl: `${ADRESSE_APP}/offrir/carte?ref=${ref}&retour=1`,
+    containsDonation: false,
+    payer: { firstName: cadeau.de.prenom, lastName: cadeau.de.nom, email: cadeau.de.email },
+    metadata: { ref, cadeau: true },
+  };
+  const envoyer = () =>
+    UrlFetchApp.fetch(`${API_HELLOASSO}/v5/organizations/${encodeURIComponent(org)}/checkout-intents`, {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { Authorization: 'Bearer ' + jetonHelloAsso_() },
+      payload: JSON.stringify(corps),
+      muteHttpExceptions: true,
+    });
+  let rep = envoyer();
+  if (rep.getResponseCode() === 400 && corps.payer) {
+    delete corps.payer;
+    rep = envoyer();
+  }
+  if (rep.getResponseCode() !== 200) {
+    console.error('HelloAsso refuse le paiement du cadeau (' + rep.getResponseCode() + ') : ' + rep.getContentText().slice(0, 1000));
+    throw refus_('HelloAsso refuse de préparer le paiement' + messageHelloAsso_(rep) + '. Réessayez plus tard, ou écrivez à ' + EXPEDITEUR + '.');
+  }
+  const intention = JSON.parse(rep.getContentText());
+  const anciens = (cadeau.paiements || []).concat(cadeau.checkoutId ? [cadeau.checkoutId] : []);
+  modifier_('cadeaux/' + ref, { checkoutId: String(intention.id), paiements: anciens.map(String) });
+  return intention.redirectUrl;
+}
+
+function cadeauValide_(ref) {
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(ref || '')) throw refus_('Carte cadeau introuvable.');
+  const cadeau = lireDocument_('cadeaux/' + ref);
+  if (!cadeau) throw refus_('Carte cadeau introuvable.');
+  return cadeau;
+}
+
+/** Paiement reçu : la carte est valable, la personne qui offre la reçoit par e-mail. */
+function verifierCadeau_(ref, cadeau) {
+  if (cadeau.statut !== 'en_attente') return cadeau;
+  const paye = [cadeau.checkoutId].concat(cadeau.paiements || []).filter(Boolean).some((id) => intentionPayee_(id));
+  if (!paye) return cadeau;
+  modifier_('cadeaux/' + ref, { statut: 'paye', payeLe: new Date() });
+  cadeau.statut = 'paye';
+  envoyerCartesCadeau_(ref, cadeau, Date.now());
+  return cadeau;
+}
+
+/** Ce que voit la personne qui offre (lien gardé dans son navigateur et dans son e-mail). */
+function cadeauEtat_(ref) {
+  const cadeau = verifierCadeau_(ref, cadeauValide_(ref));
+  const etat = { statut: cadeau.statut, montant: cadeau.montant, tarifNom: cadeau.tarifNom, pour: cadeau.pour, de: { prenom: cadeau.de.prenom, nom: cadeau.de.nom }, mot: cadeau.mot, envoi: cadeau.envoi };
+  // Le code n'est donné qu'une fois la carte payée.
+  if (cadeau.statut !== 'en_attente') etat.code = cadeau.code;
+  if (cadeau.utilise) etat.utilise = true;
+  return etat;
+}
+
+function cadeauPayer_(ref) {
+  const cadeau = verifierCadeau_(ref, cadeauValide_(ref));
+  if (cadeau.statut !== 'en_attente') return cadeauEtat_(ref);
+  return { statut: 'en_attente', redirectUrl: paiementCadeau_(ref, cadeau) };
+}
+
+/** Code tapé à l'inscription : valable, payé et pas encore servi. Renvoie le cadeau et sa réf. */
+function cadeauDuCode_(texte) {
+  const code = codeCadeauPropre(texte);
+  if (!code) throw refus_('Ce code cadeau n’est pas reconnu. Vérifiez-le (il ressemble à HIMM-7K3Q-M9PX).');
+  const lien = lireDocument_('codesCadeau/' + code);
+  const cadeau = lien && lireDocument_('cadeaux/' + lien.ref);
+  if (!cadeau || cadeau.statut === 'annule') throw refus_('Ce code cadeau n’est pas reconnu. Vérifiez-le (il ressemble à HIMM-7K3Q-M9PX).');
+  if (cadeau.statut === 'en_attente') verifierCadeau_(lien.ref, cadeau);
+  if (cadeau.statut !== 'paye') throw refus_('Cette carte cadeau n’est pas encore payée. Réessayez dans quelques minutes.');
+  if (cadeau.utilise) throw refus_('Ce code cadeau a déjà servi à une inscription.');
+  return { ref: lien.ref, code, cadeau };
+}
+
+/** Vérification du code dans le formulaire d'inscription (avant d'envoyer). */
+function cadeauCode_(d) {
+  const cache = CacheService.getScriptCache();
+  const n = Number(cache.get('codes_cadeau') || 0);
+  if (n >= 60) throw refus_('Trop d’essais de codes : réessayez dans quelques minutes.');
+  cache.put('codes_cadeau', String(n + 1), 600);
+  const c = cadeauDuCode_(d.code);
+  return { code: c.code, tarif: c.cadeau.tarif, tarifNom: c.cadeau.tarifNom, prenom: c.cadeau.pour.prenom, groupe: c.cadeau.pour.groupe, de: c.cadeau.de.prenom };
+}
+
+/** E-mails de la carte : à la personne qui offre dès le paiement, au bénéficiaire le jour choisi. */
+function envoyerCartesCadeau_(ref, cadeau, maintenant) {
+  const c = Object.assign({}, cadeau, { lienCarte: ADRESSE_CARTE + ref });
+  const sujet = 'Carte cadeau : le pèlerinage Himmelsweg' + (cadeau.pour.prenom ? ' pour ' + cadeau.pour.prenom : '');
+  if (!cadeau.carteEnvoyee) {
+    envoyerEmailCadeau_(cadeau.de.email, sujet, c, true);
+    modifier_('cadeaux/' + ref, { carteEnvoyee: true });
+    cadeau.carteEnvoyee = true;
+  }
+  if (cadeau.envoi && !cadeau.envoi.fait && maintenant >= momentEnvoiCadeau(cadeau.envoi.jour)) {
+    envoyerEmailCadeau_(cadeau.envoi.email, cadeau.de.prenom + ' vous offre le pèlerinage Himmelsweg', c, false);
+    cadeau.envoi.fait = true;
+    modifier_('cadeaux/' + ref, { envoi: cadeau.envoi });
+  }
+}
+
+function envoyerEmailCadeau_(a, sujet, c, pourOffrant) {
+  const options = { name: 'Pèlerinage Himmelsweg', htmlBody: htmlCarteCadeau(c, pourOffrant) };
+  if (GmailApp.getAliases().indexOf(EXPEDITEUR) !== -1) options.from = EXPEDITEUR;
+  GmailApp.sendEmail(a, sujet, texteEmailCadeau(c, pourOffrant), options);
+}
+
+/** Toutes les 15 minutes : paiements des cartes (deux jours au plus) et envois programmés. */
+function suivreCadeaux_() {
+  const maintenant = Date.now();
+  listerCollection_('cadeaux').forEach((cadeau) => {
+    try {
+      if (cadeau.statut === 'en_attente' && maintenant - new Date(cadeau.cree).getTime() < 2 * 86400000) verifierCadeau_(cadeau.id, cadeau);
+      else if (cadeau.statut === 'paye' && (!cadeau.carteEnvoyee || (cadeau.envoi && !cadeau.envoi.fait))) envoyerCartesCadeau_(cadeau.id, cadeau, maintenant);
+    } catch (err) {
+      console.error('Carte cadeau ' + cadeau.id + ' : ' + err.message);
+    }
+  });
+}
+
+/**
+ * Admins : renvoyer la carte (à qui = 'offrant' | 'beneficiaire'), confirmer un paiement reçu autrement
+ * (chèque…) ou annuler une carte.
+ */
+function cadeauAdmin_(d) {
+  const moi = qui_(d.idToken);
+  if (!moi.admin) throw refus_('Réservé aux administrateurs.');
+  const ref = d.ref;
+  const cadeau = cadeauValide_(ref);
+  const c = Object.assign({}, cadeau, { lienCarte: ADRESSE_CARTE + ref });
+  if (d.op === 'paye') {
+    if (cadeau.statut !== 'en_attente') throw refus_('Cette carte n’est pas en attente de paiement.');
+    modifier_('cadeaux/' + ref, { statut: 'paye', payeLe: new Date(), payeA: 'main', par: moi.email });
+    cadeau.statut = 'paye';
+    envoyerCartesCadeau_(ref, cadeau, Date.now());
+    return { ok: true };
+  }
+  if (d.op === 'annuler') {
+    if (cadeau.utilise) throw refus_('Ce code a déjà servi à une inscription.');
+    modifier_('cadeaux/' + ref, { statut: 'annule', annulePar: moi.email });
+    return { ok: true };
+  }
+  if (cadeau.statut !== 'paye') throw refus_('La carte n’est pas encore payée.');
+  if (d.op === 'renvoyer' && d.a === 'beneficiaire') {
+    const a = String(d.email || (cadeau.envoi && cadeau.envoi.email) || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a)) throw refus_('Adresse e-mail incorrecte.');
+    envoyerEmailCadeau_(a, cadeau.de.prenom + ' vous offre le pèlerinage Himmelsweg', c, false);
+    return { ok: true, a };
+  }
+  if (d.op === 'renvoyer') {
+    envoyerEmailCadeau_(cadeau.de.email, 'Carte cadeau : le pèlerinage Himmelsweg pour ' + cadeau.pour.prenom, c, true);
+    return { ok: true, a: cadeau.de.email };
+  }
+  throw refus_('Demande invalide.');
 }
 
 /** Pas plus de 5 inscriptions par heure avec la même adresse de payeur (robots, doubles clics). */
@@ -559,6 +832,11 @@ function suivre() {
     majTableur();
   } catch (err) {
     console.error('Tableur du Drive : ' + err.message);
+  }
+  try {
+    suivreCadeaux_();
+  } catch (err) {
+    console.error('Cartes cadeaux : ' + err.message);
   }
   const maintenant = Date.now();
   // Les plus récentes d'abord : une inscription refaite et payée est vue réglée avant l'ancienne qu'elle remplace.
@@ -1911,7 +2189,8 @@ function erreursPersonne(questions, personne, tarifs) {
   if (a !== null && (a < AGE_MINIMUM || a > 110)) {
     err.dateNaissance = a < AGE_MINIMUM ? 'Moins de ' + AGE_MINIMUM + ' ans : merci de contacter le secrétariat avant l’inscription.' : 'Date incorrecte.';
   }
-  if (tarifs) {
+  // Place offerte par une carte cadeau : le tarif est celui de la carte (vérifiée par le script), quel que soit l'âge.
+  if (tarifs && !personne.cadeau) {
     const t = (tarifs || []).filter((x) => x.id === personne.tarif && x.actif !== false)[0];
     if (!t) err.tarif = 'Choisissez un tarif.';
     else if (a !== null && tarifsPour([t], a).length === 0) err.tarif = 'Ce tarif ne correspond pas à l’âge indiqué.';
@@ -1949,6 +2228,8 @@ function prixTarif(t, promo, maintenant) {
 /** Total du panier, en centimes (le don est en centimes). Le prix de chaque place dépend du jour (promotion). */
 function totalPanier(personnes, tarifs, don, promo, maintenant) {
   const places = personnes.reduce((s, p) => {
+    // Place déjà payée par la personne qui a offert la carte cadeau.
+    if (p.cadeau) return s;
     const t = (tarifs || []).filter((x) => x.id === p.tarif)[0];
     return s + prixTarif(t, promo, maintenant);
   }, 0);
@@ -1975,6 +2256,12 @@ function versFiche(questions, groupe, reponses) {
   membre.volontaireChef = membre.reponses.volontaireChef === 'Oui';
   return { membre, prive };
 }
+/** Code de carte cadeau tapé à la main (« himm 7k3q-m9px ») → « HIMM-7K3Q-M9PX », ou '' s'il est mal formé. */
+function codeCadeauPropre(texte) {
+  const c = String(texte || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^HIMM/, '');
+  return /^[A-Z0-9]{8}$/.test(c) ? 'HIMM-' + c.slice(0, 4) + '-' + c.slice(4) : '';
+}
+
 // ---- NOYAU FIN ----
 
 // ---- E-MAILS DÉBUT ----
@@ -1990,6 +2277,7 @@ const EMAIL_BOUTONS = [
   ['perso', ''],
   ['inscrire', 'Je m’inscris'],
   ['inviter', 'Inviter des amis'],
+  ['offrir', 'Offrir le pèlerinage'],
   ['don', 'Faire un don'],
   ['boutique', 'La boutique'],
   ['site', 'Découvrir le site'],
@@ -1998,6 +2286,7 @@ const EMAIL_BOUTONS = [
 const EMAIL_LIENS = {
   inscrire: 'https://himmelsweg.fr/inscription/',
   inviter: 'https://himmelsweg.fr/inviter/',
+  offrir: 'https://himmelsweg.fr/offrir/',
   don: 'https://www.helloasso.com/associations/association-pour-le-culte-catholique-traditionnel-en-alsace/formulaires/5',
   boutique: 'https://www.helloasso.com/associations/association-pour-le-culte-catholique-traditionnel-en-alsace/boutiques/boutique-himmelsweg',
   site: 'https://himmelsweg.fr/',
@@ -2185,3 +2474,118 @@ const texteEmail = (blocs) => blocs.map((b) => (b.type === 'bouton' ? b.texte + 
  */
 const prenomsEmail = (groupe, cible, bonjour) => (cible === 'adresses' || bonjour === false ? null : groupe ? groupe.prenoms : []);
 // ---- E-MAILS FIN ----
+
+// ---- CADEAU DÉBUT ----
+const CADEAU_MAX_MOT = 400;
+const CADEAU_ADRESSE_INSCRIPTION = 'https://app.himmelsweg.fr/inscription?cadeau=';
+// Photos de la carte (séance de Lucie Claisse), servies par l'app pour les e-mails.
+const CADEAU_PHOTOS = { F: 'https://app.himmelsweg.fr/cadeau/pelerine.jpg', H: 'https://app.himmelsweg.fr/cadeau/pelerin.jpg' };
+const CADEAU_HEURE_ENVOI = 8;
+
+/** Premier jour possible pour l'envoi programmé au bénéficiaire : aujourd'hui (heure de Paris). */
+function jourCadeauValide(jour, aujourdhui) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(jour || ''))) return false;
+  return jour >= aujourdhui && jour <= '2027-05-01';
+}
+
+/** Moment d'envoi (ms) : le jour choisi à 8 h, heure de Paris (hiver UTC+1, été UTC+2). */
+function momentEnvoiCadeau(jour) {
+  const ete = jour >= '2027-03-28';
+  return Date.parse(jour + 'T' + String(CADEAU_HEURE_ENVOI - (ete ? 2 : 1)).padStart(2, '0') + ':00:00Z');
+}
+
+/** « jeudi 25 décembre » */
+function jourCadeauLong(jour) {
+  const j = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  const m = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const d = new Date(jour + 'T12:00:00Z');
+  return j[d.getUTCDay()] + ' ' + d.getUTCDate() + (d.getUTCDate() === 1 ? 'er' : '') + ' ' + m[d.getUTCMonth()];
+}
+
+const echapperCadeau = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/**
+ * Contenu de la carte, pour l'écran, l'image, l'e-mail.
+ * c = { code, pour: { prenom, groupe }, de: { prenom, nom }, mot, tarifNom }
+ */
+function texteCarteCadeau(c) {
+  const pour = String((c.pour && c.pour.prenom) || '').trim();
+  const femme = c.pour && c.pour.groupe === 'F';
+  return {
+    titre: pour ? 'Pour vous, ' + pour : 'Pour vous',
+    phrase: 'Le pèlerinage Himmelsweg vous est offert',
+    dates: 'Vendredi 7, samedi 8 et dimanche 9 mai 2027',
+    trajet: 'De Scherwiller à Colmar, ' + (femme ? 'pèlerinage des femmes' : 'pèlerinage des hommes'),
+    mot: String(c.mot || '').trim(),
+    de: 'De la part de ' + String((c.de && c.de.prenom) || '').trim(),
+    code: c.code || '',
+    mode: 'Inscrivez-vous sur himmelsweg.fr avec ce code : votre place est déjà payée.',
+  };
+}
+
+/** E-mail HTML avec la carte. pourOffrant : version envoyée à la personne qui offre (avec ses explications). */
+function htmlCarteCadeau(c, pourOffrant) {
+  const t = texteCarteCadeau(c);
+  const e = echapperCadeau;
+  const photo = CADEAU_PHOTOS[c.pour && c.pour.groupe === 'F' ? 'F' : 'H'];
+  const lien = CADEAU_ADRESSE_INSCRIPTION + encodeURIComponent(t.code);
+  const avant = pourOffrant
+    ? '<p style="margin:0 0 14px">Bonjour ' + e((c.de && c.de.prenom) || '') + ',</p>' +
+      '<p style="margin:0 0 14px">Merci ! Votre cadeau est payé. Voici la carte à offrir' +
+      (c.envoi && c.envoi.email ? ' ; elle partira aussi par e-mail à ' + e(c.envoi.email) + ' le ' + e(jourCadeauLong(c.envoi.jour)) + ' à 8 h.' : '.') +
+      ' Vous pouvez l’imprimer, ou transférer cet e-mail.</p>'
+    : '<p style="margin:0 0 14px">Bonjour ' + e((c.pour && c.pour.prenom) || '') + ',</p>' +
+      '<p style="margin:0 0 14px">' + e(String((c.de && c.de.prenom) || '').trim() + ' ' + String((c.de && c.de.nom) || '').trim()).trim() + ' vous offre une place au pèlerinage Himmelsweg.</p>';
+  const carte =
+    '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;border:1px solid #e6dcd3;border-radius:14px;overflow:hidden;background:#fbf7f2">' +
+    '<tr><td><img src="' + photo + '" alt="" width="560" style="display:block;width:100%;height:auto;max-height:300px;object-fit:cover"></td></tr>' +
+    '<tr><td style="padding:22px 26px 26px;text-align:center;font-family:Georgia,\'Times New Roman\',serif;color:#2b211d">' +
+    '<p style="margin:0;font-size:13px;letter-spacing:3px;text-transform:uppercase;color:#b32d24">Carte cadeau</p>' +
+    '<p style="margin:8px 0 4px;font-size:26px">' + e(t.titre) + '</p>' +
+    '<p style="margin:0 0 14px;font-size:18px">' + e(t.phrase) + '</p>' +
+    '<p style="margin:0;font-size:15px;color:#5b4b45">' + e(t.dates) + '<br>' + e(t.trajet) + '</p>' +
+    (t.mot ? '<p style="margin:18px 0 0;font-style:italic;font-size:16px">« ' + e(t.mot).replace(/\n/g, '<br>') + ' »</p>' : '') +
+    '<p style="margin:12px 0 0;font-size:15px">' + e(t.de) + '</p>' +
+    '<p style="margin:22px auto 6px;display:inline-block;border:2px solid #b32d24;border-radius:10px;padding:10px 18px;font-family:\'Courier New\',monospace;font-size:22px;letter-spacing:2px;color:#b32d24;font-weight:bold">' + e(t.code) + '</p>' +
+    '<p style="margin:6px 0 0;font-size:14px;color:#5b4b45">' + e(t.mode) + '</p>' +
+    '</td></tr></table>';
+  const bouton = pourOffrant
+    ? ''
+    : '<p style="margin:22px 0"><a href="' + e(lien) + '" style="display:inline-block;background:#b32d24;color:#ffffff;padding:12px 22px;border-radius:24px;text-decoration:none;font-weight:bold">Je m’inscris avec mon code</a></p>';
+  const apres = pourOffrant
+    ? '<p style="margin:18px 0 0">La personne s’inscrit elle-même avec le code (sa fiche, ses réponses), sans rien payer. La carte reste aussi visible ici : <a href="' + e(c.lienCarte || '') + '" style="color:#b32d24">voir et imprimer la carte</a>.</p>'
+    : '';
+  return (
+    '<div style="font-family:Georgia,\'Times New Roman\',serif;font-size:16px;line-height:1.55;color:#2b211d;max-width:560px">' +
+    '<div style="border-top:4px solid #b32d24;padding-top:16px">' + avant + carte + bouton + apres +
+    '<p style="margin:24px 0 0;color:#5b4b45">Le secrétariat du pèlerinage Himmelsweg</p></div>' +
+    '<p style="margin:28px 0 0;font-size:13px;color:#8a7b74">Pèlerinage Himmelsweg · Photos © Lucie Claisse · pour répondre, écrivez simplement en retour de cet e-mail.</p>' +
+    '</div>'
+  );
+}
+
+/** Version texte du même e-mail (pour les messageries sans HTML). */
+function texteEmailCadeau(c, pourOffrant) {
+  const t = texteCarteCadeau(c);
+  return [
+    pourOffrant ? 'Bonjour ' + ((c.de && c.de.prenom) || '') + ',' : 'Bonjour ' + ((c.pour && c.pour.prenom) || '') + ',',
+    '',
+    pourOffrant ? 'Merci ! Votre cadeau est payé. Voici la carte à offrir.' : t.de + ' vous offre une place au pèlerinage Himmelsweg.',
+    '',
+    t.titre,
+    t.phrase,
+    t.dates,
+    t.trajet,
+    t.mot ? '« ' + t.mot + ' »' : '',
+    t.de,
+    '',
+    'Code : ' + t.code,
+    t.mode,
+    pourOffrant ? 'Carte à imprimer : ' + (c.lienCarte || '') : 'Je m’inscris avec mon code : ' + CADEAU_ADRESSE_INSCRIPTION + encodeURIComponent(t.code),
+    '',
+    'Le secrétariat du pèlerinage Himmelsweg',
+  ]
+    .filter((l, i, a) => l !== '' || a[i - 1] !== '')
+    .join('\n');
+}
+// ---- CADEAU FIN ----

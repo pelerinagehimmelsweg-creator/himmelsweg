@@ -239,6 +239,16 @@ service cloud.firestore {
       allow read, write: if estAdmin();
     }
 
+    // Cartes cadeaux « Offrir le pèlerinage » : écrites seulement par le script Google (paiement HelloAsso),
+    // suivies par les admins. Les codes ne sont jamais lisibles depuis un téléphone.
+    match /cadeaux/{ref} {
+      allow read: if estAdmin();
+      allow write: if false;
+    }
+    match /codesCadeau/{code} {
+      allow read, write: if false;
+    }
+
     // E-mails groupés : écrits seulement par le script Google (secrétariat), suivis par les admins.
     match /emailsGroupes/{id} {
       allow read: if estAdmin();

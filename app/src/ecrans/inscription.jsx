@@ -109,6 +109,8 @@ function Formulaire({ donnees }) {
   }, [f]);
 
   const triees = useMemo(() => questionsTriees(questions ?? []), [questions]);
+  // Arrivée par le lien de la carte cadeau : …/inscription?cadeau=HIMM-XXXX-XXXX
+  const [codeDansLien] = useState(() => new URLSearchParams(location.search).get('cadeau') ?? '');
   if (questions === null || config === undefined) return <p class="discret">Chargement…</p>;
   if (!config || !config.ouverte) {
     return (
@@ -152,7 +154,7 @@ function Formulaire({ donnees }) {
     try {
       const piege = e.currentTarget.elements.site?.value ?? '';
       const r = await donnees.inscrire({
-        personnes: f.personnes.map(({ groupe, tarif, reponses }) => ({ groupe, tarif, reponses })),
+        personnes: f.personnes.map(({ groupe, tarif, reponses, cadeau }) => ({ groupe, tarif, reponses, ...(cadeau ? { cadeau } : {}) })),
         payeur: { ...f.payeur, email: f.payeur.email.trim() },
         don: config.don ? f.don : 0,
         reglement: f.reglement,
@@ -178,6 +180,7 @@ function Formulaire({ donnees }) {
   const vivant = erreurs ? verifier() : null;
   const g = vivant?.generales ?? {};
   const DONS = [0, 1000, 2000, 5000];
+  const toutOffert = f.personnes.every((p) => p.cadeau);
 
   return (
     <form class="formulaire inscription" onSubmit={envoyer} noValidate>
@@ -207,6 +210,8 @@ function Formulaire({ donnees }) {
           questions={triees}
           tarifs={tarifs}
           promo={promo}
+          donnees={donnees}
+          codeInitial={i === 0 ? codeDansLien : ''}
           erreurs={vivant?.parPersonne?.[i]}
           changer={(np) => majPersonne(i, np)}
           retirer={f.personnes.length > 1 ? () => setF({ ...f, personnes: f.personnes.filter((_, j) => j !== i) }) : null}
@@ -219,8 +224,8 @@ function Formulaire({ donnees }) {
       )}
 
       <section class="carte">
-        <h2>Personne qui paie</h2>
-        <p class="discret">Elle reçoit la confirmation et, si besoin, les rappels de paiement.</p>
+        <h2>{toutOffert ? 'Vos coordonnées' : 'Personne qui paie'}</h2>
+        <p class="discret">{toutOffert ? 'Pour la confirmation de l’inscription.' : 'Elle reçoit la confirmation et, si besoin, les rappels de paiement.'}</p>
         {(premiere.prenom || premiere.nom) && !f.payeur.prenom && (
           <button
             type="button"
@@ -309,7 +314,7 @@ function Formulaire({ donnees }) {
                   {`${p.reponses.prenom ?? ''} ${p.reponses.nom ?? ''}`.trim() || 'Personne sans nom'}
                   {t && <small> · {t.nom}</small>}
                 </span>
-                <strong>{t ? euros(prixTarif(t, promo)) : '—'}</strong>
+                <strong>{p.cadeau ? 'Offert' : t ? euros(prixTarif(t, promo)) : '—'}</strong>
               </li>
             );
           })}
@@ -342,7 +347,66 @@ function Formulaire({ donnees }) {
   );
 }
 
-function CartePersonne({ numero, personne: p, questions, tarifs, promo, erreurs = {}, changer, retirer }) {
+/** Code de la carte cadeau : vérifié auprès du secrétariat, il fixe le tarif (place déjà payée). */
+function CodeCadeau({ donnees, personne: p, codeInitial, changer }) {
+  const [ouvert, setOuvert] = useState(!!codeInitial);
+  const [saisie, setSaisie] = useState(codeInitial || '');
+  const [attente, setAttente] = useState(false);
+  const [erreur, setErreur] = useState('');
+  const verifier = async (code = saisie) => {
+    setAttente(true);
+    setErreur('');
+    try {
+      const v = await donnees.verifierCodeCadeau(code);
+      changer({ ...p, cadeau: v.code, cadeauInfo: v, tarif: v.tarif, groupe: p.groupe || v.groupe, reponses: { prenom: v.prenom, ...p.reponses } });
+    } catch (e) {
+      setErreur(e.message);
+    } finally {
+      setAttente(false);
+    }
+  };
+  useEffect(() => {
+    if (codeInitial && !p.cadeau) verifier(codeInitial);
+  }, []);
+  if (p.cadeau) {
+    return (
+      <div class="champ place-offerte">
+        <span>
+          🎁 <strong>Place offerte</strong>
+          {p.cadeauInfo?.de ? ` par ${p.cadeauInfo.de}` : ''} · {p.cadeauInfo?.tarifNom ?? ''}
+          <br />
+          <small class="discret">Code {p.cadeau} : rien à payer pour cette personne.</small>
+        </span>
+        <button type="button" class="lien-bouton" onClick={() => changer({ ...p, cadeau: '', cadeauInfo: null, tarif: '' })}>
+          Retirer
+        </button>
+      </div>
+    );
+  }
+  if (!ouvert) {
+    return (
+      <p>
+        <button type="button" class="lien-bouton" onClick={() => setOuvert(true)}>
+          🎁 J’ai reçu une carte cadeau
+        </button>
+      </p>
+    );
+  }
+  return (
+    <div class={`champ${erreur ? ' en-erreur' : ''}`}>
+      <span class="libelle">Code de la carte cadeau</span>
+      <div class="code-cadeau">
+        <input value={saisie} placeholder="HIMM-7K3Q-M9PX" autocomplete="off" onInput={(e) => setSaisie(e.currentTarget.value)} />
+        <button type="button" class="bouton secondaire petit" disabled={attente || !saisie.trim()} onClick={() => verifier()}>
+          {attente ? 'Vérification…' : 'Valider le code'}
+        </button>
+      </div>
+      {erreur && <small class="erreur">{erreur}</small>}
+    </div>
+  );
+}
+
+function CartePersonne({ numero, personne: p, questions, tarifs, promo, donnees, codeInitial, erreurs = {}, changer, retirer }) {
   const age = ageDe(p.reponses);
   const proposes = tarifsPour(tarifs, age);
   const nom = `${p.reponses.prenom ?? ''} ${p.reponses.nom ?? ''}`.trim();
@@ -363,6 +427,7 @@ function CartePersonne({ numero, personne: p, questions, tarifs, promo, erreurs 
           </button>
         )}
       </div>
+      {donnees?.verifierCodeCadeau && <CodeCadeau donnees={donnees} personne={p} codeInitial={codeInitial} changer={changer} />}
       <fieldset class={`champ${erreurs.groupe ? ' en-erreur' : ''}`} data-champ="groupe">
         <legend class="libelle">
           Pèlerinage des hommes ou des femmes ?<span class="etoile"> *</span>
@@ -395,7 +460,7 @@ function CartePersonne({ numero, personne: p, questions, tarifs, promo, erreurs 
             />
           ))}
 
-      {p.groupe && (
+      {p.groupe && !p.cadeau && (
         <fieldset class={`champ${erreurs.tarif ? ' en-erreur' : ''}`} data-champ="tarif">
           <legend class="libelle">
             Tarif<span class="etoile"> *</span>
